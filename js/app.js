@@ -1,0 +1,1178 @@
+// Lykkja — the studio.
+import * as M from './model.js';
+import { drawEditor, hit, geometry } from './chart.js';
+import { drawFabric, thumb, columns } from './fabric.js';
+import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes } from './written.js';
+import * as EX from './export.js';
+import * as DB from './store.js';
+import { loadImage, sample, toLook } from './image.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+const prefs = JSON.parse(localStorage.getItem('lykkja.prefs') || '{}');
+const S = {
+  p: null, tool: 'x', sym: M.L1, brush: 1, cell: prefs.cell || 22,
+  colored: prefs.colored ?? true, showFP: prefs.showFP ?? true, guides: true,
+  hover: null, row: null, sel: null, clip: null, ghost: null,
+  look: null, issues: [], tab: prefs.tab || 'preview', space: false,
+};
+const savePrefs = () => localStorage.setItem('lykkja.prefs', JSON.stringify({ cell: S.cell, colored: S.colored, showFP: S.showFP, tab: S.tab, panelW: prefs.panelW }));
+
+// ---------------- history ----------------
+const H = { undo: [], redo: [] };
+const deep = o => JSON.parse(JSON.stringify(o));
+function snap() {
+  const p = S.p;
+  return {
+    w: p.w, h: p.h, cells: p.cells.slice(), rowYarn: [...p.rowYarn], repeat: { ...p.repeat }, yarns: deep(p.yarns),
+    notes: { ...p.notes }, overrides: deep(p.overrides), fpOv: deep(p.fpOv || {}), border: p.border, mode: p.mode,
+    sizes: p.sizes, fpdc: p.fpdc,
+  };
+}
+function restore(s) {
+  Object.assign(S.p, deep({ ...s, cells: null }), { cells: s.cells.slice(), rowYarn: [...s.rowYarn] });
+}
+function sameSnap(a, b) {
+  if (a.w !== b.w || a.h !== b.h || a.cells.length !== b.cells.length) return false;
+  for (let i = 0; i < a.cells.length; i++) if (a.cells[i] !== b.cells[i]) return false;
+  return JSON.stringify({ ...a, cells: 0 }) === JSON.stringify({ ...b, cells: 0 });
+}
+function checkpoint(s = snap()) {
+  H.undo.push(s);
+  if (H.undo.length > 200) H.undo.shift();
+  H.redo.length = 0;
+  syncUndo();
+}
+function undo() { if (!H.undo.length) return; H.redo.push(snap()); restore(H.undo.pop()); changed(true); syncUndo(); }
+function redo() { if (!H.redo.length) return; H.undo.push(snap()); restore(H.redo.pop()); changed(true); syncUndo(); }
+function syncUndo() { $('#btnUndo').disabled = !H.undo.length; $('#btnRedo').disabled = !H.redo.length; }
+// Do a change as one undo step
+function act(fn, structural = false) {
+  const before = snap();
+  const r = fn();
+  if (!sameSnap(before, snap())) { checkpoint(before); changed(structural); }
+  return r;
+}
+
+// ---------------- change propagation ----------------
+let panelTimer = 0;
+function changed(structural = false) {
+  S.p.modified = Date.now();
+  S.look = M.lookGrid(S.p);
+  S.issues = M.check(S.p);
+  if (S.row != null && S.row >= S.p.h) S.row = null;
+  if (structural) { updateSpacer(); fillPatternForm(); renderColours(); }
+  draw();
+  clearTimeout(panelTimer);
+  panelTimer = setTimeout(renderPanels, 90);
+  scheduleSave();
+  updateIssuesPill();
+}
+
+// ---------------- chart canvas ----------------
+const scroll = $('#chartScroll'), canvas = $('#chartCanvas'), spacer = $('#chartSpacer');
+const ctx = canvas.getContext('2d');
+const view = () => ({ sx: scroll.scrollLeft, sy: scroll.scrollTop, vw: scroll.clientWidth, vh: scroll.clientHeight });
+function updateSpacer() {
+  const g = geometry(S.p, S.cell);
+  spacer.style.width = g.W + 'px';
+  spacer.style.height = g.H + 'px';
+}
+function resizeCanvas() {
+  const v = view(), dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(v.vw * dpr); canvas.height = Math.round(v.vh * dpr);
+  canvas.style.width = v.vw + 'px'; canvas.style.height = v.vh + 'px';
+  draw();
+}
+let raf = 0;
+function draw() {
+  if (raf) return;
+  raf = requestAnimationFrame(() => {
+    raf = 0;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawEditor(ctx, S.p, S.cell, view(), {
+      colored: S.colored, look: S.look, issues: S.issues, sel: S.sel, hover: S.hover, row: S.row,
+      showFP: S.showFP, guides: S.guides, ghost: S.ghost,
+    });
+  });
+}
+new ResizeObserver(() => { resizeCanvas(); if (S.autoFit) zoomFit(true); }).observe(scroll);
+scroll.addEventListener('scroll', draw);
+
+function zoomTo(cell, mx, my) {
+  S.autoFit = false;
+  const old = S.cell;
+  cell = clamp(Math.round(cell), 4, 60);
+  if (cell === old) return;
+  const v = view();
+  if (mx == null) { mx = v.vw / 2; my = v.vh / 2; }
+  const px = mx + v.sx, py = my + v.sy;
+  S.cell = cell;
+  updateSpacer();
+  scroll.scrollLeft = px * cell / old - mx;
+  scroll.scrollTop = py * cell / old - my;
+  draw(); savePrefs();
+}
+function zoomFit(keep) {
+  if (keep !== true) S.autoFit = true;
+  const v = view(), g = geometry(S.p, 1);
+  const cw = (v.vw - 90) / S.p.w, ch = (v.vh - 24) / S.p.h;
+  S.cell = clamp(Math.floor(Math.min(cw, ch)), 4, 40);
+  updateSpacer(); draw(); savePrefs();
+  void g;
+}
+function scrollToCell(r, x) {
+  const v = view(), g = geometry(S.p, S.cell);
+  const py = (S.p.h - 1 - r) * S.cell;
+  if (py < v.sy + S.cell || py > v.sy + v.vh - g.gb - 2 * S.cell) scroll.scrollTop = py - v.vh / 2;
+  if (x != null) {
+    const px = g.gl + x * S.cell;
+    if (px < v.sx + g.gl || px > v.sx + v.vw - g.gr - S.cell) scroll.scrollLeft = px - v.vw / 2;
+  }
+  draw();
+}
+
+// ---------------- tools ----------------
+function setTool(t) {
+  S.tool = t;
+  if (t !== 'select') { S.sel = null; S.ghost = null; }
+  $$('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  const tip = { paint: `Paint the look: click where colour ${brushLetter()} should show — the DCs are placed for you`, fill: `Fill an area with colour ${brushLetter()}`, fp: 'Click a DC to switch: automatic → FPDC → DC', select: 'Drag to select. Ctrl+C copy · Ctrl+V paste · H flip · Delete clear' }[t];
+  showTip(tip);
+  draw();
+}
+function brushLetter() { const y = S.p.yarns[S.p.rowYarn[S.brush] ?? S.brush]; return y ? y.letter : 'AB'[S.brush]; }
+let tipTimer = 0;
+function showTip(t) {
+  const el = $('#tip');
+  clearTimeout(tipTimer);
+  if (!t) { el.hidden = true; return; }
+  el.textContent = t; el.hidden = false;
+  tipTimer = setTimeout(() => (el.hidden = true), 3200);
+}
+$$('.tool').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
+$$('#slants button').forEach(b => b.addEventListener('click', () => { setSym(+b.dataset.sym); setTool('slant'); }));
+function setSym(v) {
+  S.sym = v;
+  const sy = M.SYMBOLS.find(s => s.v === v);
+  $('#slantGlyph').textContent = sy.glyph;
+  $('#slantName').textContent = v === M.T2 ? '2tog' : v === M.T3 ? '3tog' : 'slant';
+  $$('#slants button').forEach(b => b.classList.toggle('on', +b.dataset.sym === v));
+}
+$$('#brushes button').forEach(b => b.addEventListener('click', () => { setBrush(+b.dataset.brush); if (!['paint', 'fill'].includes(S.tool)) setTool('paint'); }));
+function setBrush(b) {
+  S.brush = b;
+  $$('#brushes button').forEach(x => x.classList.toggle('on', +x.dataset.brush === b));
+}
+function syncBrushes() {
+  [0, 1].forEach(b => {
+    const y = S.p.yarns[S.p.rowYarn[b] ?? b] || S.p.yarns[0];
+    const el = b ? $('#brushB') : $('#brushA');
+    el.style.background = y.hex; el.style.color = inkOf(y.hex); el.textContent = y.letter;
+  });
+}
+function inkOf(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) > 150 ? '#1d1b22' : '#fff'; }
+
+$$('.tog').forEach(b => b.addEventListener('click', () => toggle(b.dataset.toggle)));
+function toggle(k) {
+  if (k === 'link' || k === 'mirror') { S.p[k] = !S.p[k]; scheduleSave(); }
+  else { S[k] = !S[k]; savePrefs(); }
+  syncToggles(); draw();
+  if (k === 'link') showTip(S.p.link ? 'Drawing in every repeat at once' : 'Drawing in this repeat only');
+  if (k === 'mirror') showTip(S.p.mirror ? 'Mirror on: the other half is drawn for you' : 'Mirror off');
+}
+function syncToggles() {
+  $$('.tog').forEach(b => {
+    const k = b.dataset.toggle;
+    b.classList.toggle('on', !!(k === 'link' || k === 'mirror' ? S.p[k] : S[k]));
+  });
+}
+
+// Paint the look in role b (0 = A rows' colour, 1 = B rows' colour).
+// Keeps the chart crochetable: a DC straight below or above the new one
+// gives way (the stroke she is painting wins).
+function paintRole(r, x, b) {
+  const p = S.p;
+  if (r < 0 || r >= p.h) return;
+  if (r % 2 === b) { if (M.get(p, r + 1, x) !== M.SC) M.setCell(p, r + 1, x, M.SC); return; }
+  if (r + 1 >= p.h || M.get(p, r + 1, x) !== M.SC) return;
+  if (M.legs(M.get(p, r, x)).includes(0)) M.setCell(p, r, x, M.SC);
+  if (M.legs(M.get(p, r + 2, x)).includes(0)) M.setCell(p, r + 2, x, M.SC);
+  M.setCell(p, r + 1, x, M.X);
+}
+const roleAt = (r, x) => (r + 1 < S.p.h && M.get(S.p, r + 1, x) !== M.SC) ? 1 - (r % 2) : r % 2;
+function floodFill(r, x, b) {
+  const p = S.p, start = roleAt(r, x);
+  if (start === b) return;
+  const seen = new Uint8Array(p.w * p.h), stack = [[r, x]], region = [];
+  while (stack.length) {
+    const [rr, xx] = stack.pop();
+    if (rr < 0 || rr >= p.h || xx < 0 || xx >= p.w) continue;
+    const i = rr * p.w + xx;
+    if (seen[i] || roleAt(rr, xx) !== start) continue;
+    seen[i] = 1; region.push([rr, xx]);
+    stack.push([rr + 1, xx], [rr - 1, xx], [rr, xx + 1], [rr, xx - 1]);
+  }
+  for (const [rr, xx] of region) paintRole(rr, xx, b);
+}
+
+function lineCells(a, b) {
+  const out = [];
+  let x0 = a.x, y0 = a.r; const x1 = b.x, y1 = b.r;
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    out.push({ r: y0, x: x0 });
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+  return out;
+}
+
+let stroke = null, pan = null;
+function evPos(e) { const rc = scroll.getBoundingClientRect(); return { mx: e.clientX - rc.left, my: e.clientY - rc.top }; }
+
+scroll.addEventListener('pointerdown', e => {
+  closeMenu();
+  const { mx, my } = evPos(e);
+  if (mx > scroll.clientWidth || my > scroll.clientHeight) return; // scrollbar
+  if (e.button === 1 || (e.button === 0 && S.space)) {
+    pan = { x: e.clientX, y: e.clientY, sx: scroll.scrollLeft, sy: scroll.scrollTop };
+    scroll.setPointerCapture(e.pointerId); e.preventDefault(); return;
+  }
+  if (e.button !== 0) return;
+  const h = hit(S.p, S.cell, view(), mx, my);
+  if (h.r < 0 || h.r >= S.p.h) return;
+  if (h.zone === 'letter') { openYarnMenu(h.r, e.clientX, e.clientY); return; }
+  if (h.zone === 'left' || h.zone === 'right') { setRow(h.r, true); return; }
+  if (h.zone !== 'cell' || !h.inside) return;
+  e.preventDefault();
+  const p = S.p;
+  if (S.tool === 'select') {
+    if (S.ghost) { placeGhost(); return; }
+    stroke = { kind: 'sel', a: h };
+    S.sel = { r0: h.r, r1: h.r, x0: h.x, x1: h.x };
+    scroll.setPointerCapture(e.pointerId); draw(); updateSelStatus(); return;
+  }
+  if (S.tool === 'fill') { act(() => floodFill(h.r, h.x, S.brush)); return; }
+  if (S.tool === 'fp') {
+    if (M.get(p, h.r, h.x) === M.SC) { showTip('Click a DC (a box with a symbol) to choose DC or FPDC'); return; }
+    act(() => M.cycleFP(p, h.r, h.x));
+    const fp = M.legInfo(p, h.r, h.x).some(l => l.fp);
+    const ov = M.fpOverride(p, h.r, h.x);
+    showTip(`${ov === undefined ? 'Automatic' : 'Your choice'}: written as ${fp ? 'FPDC' : 'DC'}${M.legInfo(p, h.r, h.x).every(l => M.get(p, h.r - 2, l.tx) === M.SC) ? ' (it lands on a SC, so it is always a DC)' : ''}`);
+    return;
+  }
+  let value = null;
+  if (S.tool === 'x' || S.tool === 'slant') {
+    const v = S.tool === 'x' ? M.X : S.sym;
+    value = M.get(p, h.r, h.x) === v ? M.SC : v;
+  } else if (S.tool === 'erase') value = M.SC;
+  stroke = { kind: S.tool, value, last: h, before: snap() };
+  applyAt(h);
+  scroll.setPointerCapture(e.pointerId);
+  changedLight();
+});
+
+function applyAt(h) {
+  if (h.r < 0 || h.r >= S.p.h || h.x < 0 || h.x >= S.p.w) return;
+  if (stroke.kind === 'paint') paintRole(h.r, h.x, S.brush);
+  else M.setCell(S.p, h.r, h.x, stroke.value);
+}
+// during a stroke: redraw fast, update panels after
+function changedLight() {
+  S.look = M.lookGrid(S.p);
+  S.issues = M.check(S.p);
+  draw();
+}
+
+scroll.addEventListener('pointermove', e => {
+  const { mx, my } = evPos(e);
+  if (pan) {
+    scroll.scrollLeft = pan.sx - (e.clientX - pan.x);
+    scroll.scrollTop = pan.sy - (e.clientY - pan.y);
+    return;
+  }
+  const h = hit(S.p, S.cell, view(), mx, my);
+  const inside = h.inside && h.zone === 'cell';
+  const nh = inside ? { r: h.r, x: h.x } : null;
+  if (JSON.stringify(nh) !== JSON.stringify(S.hover)) {
+    S.hover = nh;
+    if (S.ghost && nh) { S.ghost.r = nh.r - S.ghost.h + 1; S.ghost.x = nh.x; }
+    updateHoverStatus(h);
+    draw();
+  }
+  if (!stroke) return;
+  const hr = { r: clamp(h.r, 0, S.p.h - 1), x: clamp(h.x, 0, S.p.w - 1) };
+  if (stroke.kind === 'sel') {
+    S.sel = { r0: Math.min(stroke.a.r, hr.r), r1: Math.max(stroke.a.r, hr.r), x0: Math.min(stroke.a.x, hr.x), x1: Math.max(stroke.a.x, hr.x) };
+    updateSelStatus(); draw(); return;
+  }
+  if (hr.r === stroke.last.r && hr.x === stroke.last.x) return;
+  for (const c of lineCells(stroke.last, hr).slice(1)) applyAt(c);
+  stroke.last = hr;
+  changedLight();
+});
+
+function endStroke() {
+  if (pan) { pan = null; return; }
+  if (!stroke) return;
+  if (stroke.before && !sameSnap(stroke.before, snap())) { checkpoint(stroke.before); changed(); }
+  stroke = null;
+}
+scroll.addEventListener('pointerup', endStroke);
+scroll.addEventListener('pointercancel', endStroke);
+scroll.addEventListener('pointerleave', () => { if (!stroke && S.hover) { S.hover = null; draw(); $('#stHover').textContent = 'Point at the chart'; } });
+
+scroll.addEventListener('wheel', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  const { mx, my } = evPos(e);
+  zoomTo(S.cell * Math.exp(-e.deltaY * 0.01), mx, my);
+}, { passive: false });
+
+scroll.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const { mx, my } = evPos(e);
+  const h = hit(S.p, S.cell, view(), mx, my);
+  if (h.r < 0 || h.r >= S.p.h) return;
+  openRowMenu(h.r, e.clientX, e.clientY);
+});
+
+function updateHoverStatus(h) {
+  const p = S.p;
+  if (!h.inside || h.zone !== 'cell') {
+    $('#stHover').textContent = h.r >= 0 && h.r < p.h ? `Row ${h.r + 1} · colour ${p.yarns[p.rowYarn[h.r]]?.letter}` : 'Point at the chart';
+    return;
+  }
+  const reg = M.region(p, h.x);
+  const v = M.get(p, h.r, h.x);
+  let what = 'SC';
+  if (v) {
+    const L = M.legInfo(p, h.r, h.x);
+    const sy = M.SYMBOLS.find(s => s.v === v);
+    what = (L.every(l => l.fp) ? sy.name.replace(/^DC/, 'FPDC') : sy.name).replace(' (or FPDC)', '');
+  }
+  const where = reg.zone === 'rep' ? `repeat ${reg.k + 1}, st ${reg.o + 1}` : reg.zone === 'pre' ? 'before the repeat' : 'after the repeat';
+  $('#stHover').textContent = `Row ${h.r + 1} (${p.yarns[p.rowYarn[h.r]]?.letter}) · stitch ${M.stitchNo(p, h.x)} · ${where} · ${what}`;
+}
+function updateSelStatus() {
+  const s = S.sel;
+  $('#stSel').textContent = s ? `${s.x1 - s.x0 + 1} × ${s.r1 - s.r0 + 1} selected` : '';
+}
+
+// ---------------- selection & clipboard ----------------
+function copySel() {
+  const s = S.sel; if (!s) return false;
+  const w = s.x1 - s.x0 + 1, h = s.r1 - s.r0 + 1, cells = new Uint8Array(w * h);
+  for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) cells[i * w + j] = M.get(S.p, s.r0 + i, s.x0 + j);
+  S.clip = { w, h, cells };
+  return true;
+}
+function clearSel() {
+  const s = S.sel; if (!s) return;
+  act(() => { for (let r = s.r0; r <= s.r1; r++) for (let x = s.x0; x <= s.x1; x++) M.setCell(S.p, r, x, M.SC); });
+}
+function flipSel() {
+  const s = S.sel; if (!s) return;
+  act(() => {
+    const p = S.p, link = p.link, mir = p.mirror;
+    p.link = false; p.mirror = false;
+    for (let r = s.r0; r <= s.r1; r++) {
+      const row = [];
+      for (let x = s.x0; x <= s.x1; x++) row.push(M.get(p, r, x));
+      row.reverse().forEach((v, j) => { p.cells[r * p.w + s.x0 + j] = M.mirrorSymbol(v); });
+    }
+    p.link = link; p.mirror = mir;
+    if (link) { // re-spread into the other repeats
+      for (let r = s.r0; r <= s.r1; r++) for (let x = s.x0; x <= s.x1; x++) M.setCell(p, r, x, M.get(p, r, x));
+    }
+  });
+}
+function startPaste() {
+  if (!S.clip) { showTip('Select something and copy it first (Ctrl+C)'); return; }
+  setTool('select');
+  S.sel = null;
+  const h = S.hover || { r: Math.max(0, S.p.h - S.clip.h), x: 0 };
+  S.ghost = { ...S.clip, r: h.r - S.clip.h + 1, x: h.x };
+  showTip('Click to place · Esc to cancel · H to flip');
+  draw();
+}
+function placeGhost() {
+  const g = S.ghost; if (!g) return;
+  act(() => {
+    for (let i = 0; i < g.h; i++) for (let j = 0; j < g.w; j++) M.setCell(S.p, g.r + i, g.x + j, g.cells[i * g.w + j]);
+  });
+  S.sel = { r0: Math.max(0, g.r), r1: Math.min(S.p.h - 1, g.r + g.h - 1), x0: Math.max(0, g.x), x1: Math.min(S.p.w - 1, g.x + g.w - 1) };
+  S.ghost = null; updateSelStatus(); draw();
+}
+function flipGhost() {
+  const g = S.ghost; if (!g) return;
+  const out = new Uint8Array(g.cells.length);
+  for (let i = 0; i < g.h; i++) for (let j = 0; j < g.w; j++) out[i * g.w + (g.w - 1 - j)] = M.mirrorSymbol(g.cells[i * g.w + j]);
+  g.cells = out; draw();
+}
+
+// ---------------- row menu ----------------
+const menu = $('#menu');
+function closeMenu() { menu.hidden = true; }
+document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
+function showMenu(html, x, y) {
+  menu.innerHTML = html; menu.hidden = false;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.min(x, innerWidth - r.width - 8) + 'px';
+  menu.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+}
+function yarnChips(r) {
+  return S.p.yarns.map((y, i) => `<button data-yarn="${i}" data-row="${r}"><i style="background:${y.hex}"></i>${esc(y.letter)} · ${esc(y.name)}${S.p.rowYarn[r] === i ? ' ✓' : ''}</button>`).join('');
+}
+function openYarnMenu(r, x, y) {
+  showMenu(`<div class="lbl">Colour of row ${r + 1}</div>${yarnChips(r)}`, x, y);
+}
+function openRowMenu(r, x, y) {
+  const pair = r - (r % 2);
+  const sel = S.sel && S.sel.r1 > S.sel.r0 ? S.sel : null;
+  showMenu(`<div class="lbl">Row ${r + 1}</div>
+    <button data-m="above">Insert 2 rows above</button>
+    <button data-m="below">Insert 2 rows below</button>
+    <button data-m="dup">Duplicate rows ${pair + 1}–${pair + 2}</button>
+    ${sel ? `<button data-m="dupsel">Duplicate selected rows ${sel.r0 + 1}–${sel.r1 + 1}</button>` : ''}
+    <hr>
+    <button data-m="del1">Delete row ${r + 1}</button>
+    <button data-m="del2">Delete rows ${pair + 1}–${pair + 2}</button>
+    ${sel ? `<button data-m="delsel">Delete selected rows ${sel.r0 + 1}–${sel.r1 + 1}</button>` : ''}
+    <hr><div class="lbl">Colour of row ${r + 1}</div>${yarnChips(r)}`, x, y);
+  menu.dataset.row = r;
+}
+menu.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const p = S.p;
+  if (b.dataset.yarn) {
+    const r = +b.dataset.row;
+    act(() => { p.rowYarn[r] = +b.dataset.yarn; }, true);
+    closeMenu(); return;
+  }
+  const r = +menu.dataset.row, pair = r - (r % 2), sel = S.sel;
+  act(() => {
+    switch (b.dataset.m) {
+      case 'above': M.insertRows(p, r + 1, 2); break;
+      case 'below': M.insertRows(p, r, 2); break;
+      case 'dup': M.insertRows(p, Math.min(pair + 2, p.h), Math.min(2, p.h - pair), pair); break;
+      case 'dupsel': M.insertRows(p, sel.r1 + 1, sel.r1 - sel.r0 + 1, sel.r0); break;
+      case 'del1': M.deleteRows(p, r, 1); break;
+      case 'del2': M.deleteRows(p, pair, 2); break;
+      case 'delsel': M.deleteRows(p, sel.r0, sel.r1 - sel.r0 + 1); S.sel = null; break;
+    }
+  }, true);
+  closeMenu();
+});
+
+// ---------------- keyboard ----------------
+const typing = () => { const a = document.activeElement; return a && (a.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(a.tagName)); };
+document.addEventListener('keydown', e => {
+  if (e.key === ' ' && !typing()) { S.space = true; scroll.classList.add('pan'); e.preventDefault(); }
+  if (typing() || document.querySelector('dialog[open]')) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+  if (mod && k === 'c') { if (copySel()) { e.preventDefault(); showTip('Copied'); } return; }
+  if (mod && k === 'x') { if (copySel()) { e.preventDefault(); clearSel(); } return; }
+  if (mod && k === 'v') { e.preventDefault(); startPaste(); return; }
+  if (mod && k === 'a') { e.preventDefault(); setTool('select'); S.sel = { r0: 0, r1: S.p.h - 1, x0: 0, x1: S.p.w - 1 }; updateSelStatus(); draw(); return; }
+  if (mod && k === 's') { e.preventDefault(); saveNow(); showTip('Saved in this browser'); return; }
+  if (mod) return;
+  if (e.key === 'Escape') { S.ghost = null; S.sel = null; closeMenu(); updateSelStatus(); draw(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { if (S.sel) { e.preventDefault(); clearSel(); } return; }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    if (S.row == null) return;
+    e.preventDefault(); setRow(clamp(S.row + (e.key === 'ArrowUp' ? 1 : -1), 0, S.p.h - 1), true); return;
+  }
+  const slant = { 1: M.L1, 2: M.L2, 3: M.R1, 4: M.R2, 5: M.T2, 6: M.T3 }[e.key];
+  if (slant) { setSym(slant); setTool('slant'); return; }
+  switch (k) {
+    case 'x': setTool('x'); break;
+    case 'e': setTool('erase'); break;
+    case 'p': setTool('paint'); break;
+    case 'f': setTool('fill'); break;
+    case 't': setTool('fp'); break;
+    case 's': setTool('select'); break;
+    case 'a': setBrush(0); if (!['paint', 'fill'].includes(S.tool)) setTool('paint'); break;
+    case 'b': setBrush(1); if (!['paint', 'fill'].includes(S.tool)) setTool('paint'); break;
+    case 'l': toggle('link'); break;
+    case 'm': toggle('mirror'); break;
+    case 'c': toggle('colored'); break;
+    case 'h': if (S.ghost) flipGhost(); else flipSel(); break;
+    case '+': case '=': zoomTo(S.cell * 1.2); break;
+    case '-': case '_': zoomTo(S.cell / 1.2); break;
+    case '0': zoomFit(); break;
+  }
+});
+document.addEventListener('keyup', e => { if (e.key === ' ') { S.space = false; scroll.classList.remove('pan'); } });
+
+$('#zoomIn').onclick = () => zoomTo(S.cell * 1.25);
+$('#zoomOut').onclick = () => zoomTo(S.cell / 1.25);
+$('#zoomFit').onclick = zoomFit;
+$('#btnUndo').onclick = undo;
+$('#btnRedo').onclick = redo;
+
+// ---------------- working row ----------------
+function setRow(r, fromChart) {
+  S.row = r;
+  draw();
+  if (fromChart) {
+    if (S.tab !== 'written') setTab('written');
+    renderWritten();
+  } else scrollToCell(r);
+  const li = $(`#wRows li[data-r="${r}"]`) || [...$$('#wRows li')].find(l => +l.dataset.r <= r && +l.dataset.r2 >= r);
+  $$('#wRows li.on').forEach(l => l !== li && l.classList.remove('on'));
+  if (li) { li.classList.add('on'); li.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+
+// ---------------- panels ----------------
+function setTab(t) {
+  S.tab = t; savePrefs();
+  $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $$('.tabbody').forEach(b => (b.hidden = b.dataset.body !== t));
+  renderPanels();
+}
+$$('#tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+function renderPanels() {
+  syncBrushes();
+  $('#checkCount').textContent = S.issues.filter(i => i.level === 'error').length || '';
+  if (S.tab === 'preview') renderPreview();
+  if (S.tab === 'written') renderWritten();
+  if (S.tab === 'size') renderSize();
+  if (S.tab === 'check') renderCheck();
+}
+function updateIssuesPill() {
+  const err = S.issues.filter(i => i.level === 'error').length, warn = S.issues.filter(i => i.level === 'warn').length;
+  const pill = $('#stIssues');
+  pill.hidden = !(err || warn);
+  pill.classList.toggle('warn', !err);
+  pill.textContent = err ? `${err} problem${err > 1 ? 's' : ''}` : `${warn} to look at`;
+  $('#checkCount').textContent = err || '';
+}
+$('#stIssues').onclick = () => setTab('check');
+
+// ----- preview
+const pv = { side: 'front', reps: null, tiles: 1, zoom: 1, last: null };
+$$('#pvSide button').forEach(b => b.addEventListener('click', () => {
+  pv.side = b.dataset.v; $$('#pvSide button').forEach(x => x.classList.toggle('on', x === b)); renderPreview();
+}));
+$('#pvReps').addEventListener('input', e => { pv.reps = clamp(+e.target.value || 1, 1, 40); renderPreview(); });
+$('#pvTiles').addEventListener('input', e => { pv.tiles = clamp(+e.target.value || 1, 1, 10); renderPreview(); });
+$('#pvZoom').addEventListener('input', e => { pv.zoom = +e.target.value; renderPreview(); });
+function renderPreview() {
+  if (S.tab !== 'preview') return;
+  const reps = pv.reps || S.p.repeat.count;
+  $('#pvReps').value = reps;
+  pv.last = drawFabric($('#fabric'), S.p, { reps, tiles: pv.tiles, back: pv.side === 'back', zoom: pv.zoom });
+  pv.last.reps = reps;
+}
+$('#fabric').addEventListener('click', e => {
+  if (!pv.last) return;
+  const rc = e.target.getBoundingClientRect();
+  const s = pv.last.s, p = S.p;
+  const cols = columns(p, pv.last.reps, p.border && p.mode !== 'round');
+  let i = Math.floor((e.clientX - rc.left) / s);
+  if (pv.side === 'back') i = cols.length - 1 - i;
+  const R = Math.floor((rc.bottom - e.clientY) / s);
+  const x = cols[i], r = R % p.h;
+  if (x == null || r < 0) return;
+  S.hover = x >= 0 ? { r, x } : null;
+  S.row = r;
+  scrollToCell(r, x >= 0 ? x : null);
+});
+new ResizeObserver(() => S.p && renderPreview()).observe($('#fabricBox'));
+
+// ----- written
+function syncWordingForm() {
+  const W = S.p.wording;
+  $('#wPreset').value = W.style || 'modern';
+  $('#wColorEvery').checked = !!W.colorEveryRow;
+  $('#wCount').checked = !!W.stitchCount;
+  $('#wBegin').value = W.begin; $('#wAsNeeded').value = W.asNeeded; $('#wEnd').value = W.end;
+  $('#wRStart').value = W.roundStart; $('#wREnd').value = W.roundEnd;
+}
+$('#wPreset').addEventListener('change', e => {
+  const v = e.target.value;
+  act(() => {
+    if (WORDING_PRESETS[v]) { const { label, ...rest } = WORDING_PRESETS[v]; Object.assign(S.p.wording, rest); }
+    S.p.wording.style = v;
+  });
+  syncWordingForm(); renderWritten();
+  if (v === 'custom') $('#wordingBox').open = true;
+});
+[['#wColorEvery', 'colorEveryRow', 'checked'], ['#wCount', 'stitchCount', 'checked'], ['#wBegin', 'begin'], ['#wAsNeeded', 'asNeeded'], ['#wEnd', 'end'], ['#wRStart', 'roundStart'], ['#wREnd', 'roundEnd']]
+  .forEach(([sel, key, prop = 'value']) => {
+    $(sel).addEventListener('change', e => {
+      act(() => {
+        S.p.wording[key] = e.target[prop];
+        if (prop === 'value') { S.p.wording.style = 'custom'; }
+      });
+      syncWordingForm(); renderWritten();
+    });
+  });
+$('#wCopy').onclick = async () => { await EX.copyRich(S.p); toast('Copied — paste it into Word'); };
+$('#wTxt').onclick = () => EX.downloadText(S.p);
+
+function renderWritten(force) {
+  if (S.tab !== 'written') return;
+  const list = $('#wRows');
+  if (!force && list.contains(document.activeElement)) return; // she is typing
+  const p = S.p;
+  $('#wSummary').innerHTML = summary(p).map(l => `<p>${esc(l)}</p>`).join('');
+  const rows = writtenRows(p);
+  list.innerHTML = rows.map(w => {
+    const y = p.yarns[p.rowYarn[w.r]];
+    const on = S.row != null && S.row >= w.r && S.row <= w.r2;
+    return `<li data-r="${w.r}" data-r2="${w.r2}" class="${on ? 'on' : ''}">
+      <span class="yarn-dot" style="background:${y ? y.hex : '#ccc'}"></span>
+      <span class="t">${rowHTML(w.text)}</span>${w.overridden ? '<span class="badge ed">your text</span>' : ''}${w.stale ? '<span class="badge stale" title="The chart changed after you wrote this row">chart changed</span>' : ''}
+      ${w.note ? `<div class="note">${esc(w.note)}</div>` : ''}
+      ${w.group ? '' : `<div class="acts">
+        <button data-a="edit">Edit text</button>
+        <button data-a="note">${w.note ? 'Edit note' : 'Add a note'}</button>
+        ${w.overridden ? `<button data-a="reset">Use the generated text</button>` : ''}
+        ${w.stale ? `<button data-a="show">Show the new text</button>` : ''}
+      </div>`}
+    </li>`;
+  }).join('');
+}
+$('#wRows').addEventListener('click', e => {
+  const li = e.target.closest('li'); if (!li) return;
+  const r = +li.dataset.r;
+  const a = e.target.closest('button')?.dataset.a;
+  if (a === 'edit') return editRow(li, r);
+  if (a === 'note') return editNote(li, r);
+  if (a === 'reset') { act(() => { delete S.p.overrides[r]; }); renderWritten(true); return; }
+  if (a === 'show') { const w = writtenRows(S.p).find(x => x.r === r); toast(w.generated, 9000); return; }
+  if (e.target.closest('textarea,[contenteditable=true]')) return;
+  $$('#wRows li.on').forEach(l => l.classList.remove('on'));
+  li.classList.add('on');
+  S.row = r; scrollToCell(r); draw();
+});
+$('#wRows').addEventListener('dblclick', e => {
+  const li = e.target.closest('li'); if (!li || !e.target.closest('.t')) return;
+  editRow(li, +li.dataset.r);
+});
+function editRow(li, r) {
+  const w = writtenRows(S.p).find(x => x.r === r); if (!w || w.group) return;
+  const t = li.querySelector('.t');
+  t.textContent = w.text;
+  t.contentEditable = 'true'; t.focus();
+  document.getSelection().selectAllChildren(t);
+  const done = () => {
+    t.removeEventListener('blur', done);
+    const txt = t.textContent.trim();
+    act(() => {
+      if (!txt || txt === w.generated) delete S.p.overrides[r];
+      else S.p.overrides[r] = { text: txt, sig: w.generated };
+    });
+    t.contentEditable = 'false';
+    renderWritten(true);
+  };
+  t.addEventListener('blur', done);
+  t.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); t.blur(); } if (ev.key === 'Escape') { t.textContent = w.text; t.blur(); } });
+}
+function editNote(li, r) {
+  if (li.querySelector('textarea')) return;
+  const ta = document.createElement('textarea');
+  ta.placeholder = 'A note under this row, e.g. “Take care to skip the ST behind your FPDC’s.”';
+  ta.value = S.p.notes[r] || '';
+  li.querySelector('.acts').before(ta);
+  ta.focus();
+  const before = snap();
+  ta.addEventListener('input', () => { S.p.notes[r] = ta.value; scheduleSave(); });
+  ta.addEventListener('blur', () => {
+    if (!ta.value.trim()) delete S.p.notes[r];
+    if (!sameSnap(before, snap())) checkpoint(before);
+    renderWritten(true);
+  });
+}
+
+// ----- colours
+function renderColours() {
+  const p = S.p;
+  const used = p.yarns.map((_, i) => p.rowYarn.filter(y => y === i).length);
+  $('#yarnList').innerHTML = p.yarns.map((y, i) => `<div class="yarn" data-i="${i}">
+      <input type="color" value="${y.hex}" data-k="hex" title="Colour">
+      <input class="letter" value="${esc(y.letter)}" data-k="letter" maxlength="3" title="Letter in the pattern">
+      <input value="${esc(y.name)}" data-k="name" placeholder="Yarn name and colour number">
+      <span class="use">${used[i]} rows</span>
+      ${p.yarns.length > 2 ? `<button data-del="${i}" title="Remove">×</button>` : '<span></span>'}
+    </div>`).join('');
+  const opts = p.yarns.map((y, i) => `<option value="${i}">${esc(y.letter)} · ${esc(y.name)}</option>`).join('');
+  $('#planYarn').innerHTML = opts;
+  $('#planTo').value = Math.min(+$('#planTo').value || p.h, p.h);
+  $('#stripeYarns').innerHTML = p.yarns.map((y, i) => `<button data-i="${i}" class="${stripeSet.has(i) ? 'on' : ''}"><i style="background:${y.hex}"></i>${esc(y.letter)}</button>`).join('');
+  syncBrushes();
+}
+const stripeSet = new Set([1]);
+let yarnSnap = null;
+$('#yarnList').addEventListener('focusin', () => { yarnSnap = snap(); });
+$('#yarnList').addEventListener('input', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  const i = +e.target.closest('.yarn').dataset.i;
+  S.p.yarns[i][k] = e.target.value;
+  S.look = M.lookGrid(S.p); draw(); syncBrushes();
+  clearTimeout(panelTimer); panelTimer = setTimeout(renderPanels, 150);
+  scheduleSave();
+});
+$('#yarnList').addEventListener('change', () => { if (yarnSnap && !sameSnap(yarnSnap, snap())) checkpoint(yarnSnap); yarnSnap = snap(); renderColours(); });
+$('#yarnList').addEventListener('click', e => {
+  const d = e.target.dataset.del; if (d == null) return;
+  const i = +d, p = S.p;
+  const n = p.rowYarn.filter(y => y === i).length;
+  if (n && !confirm(`${n} rows use ${p.yarns[i].letter}. They will change to ${p.yarns[0].letter}. Remove it?`)) return;
+  act(() => {
+    p.yarns.splice(i, 1);
+    p.rowYarn = p.rowYarn.map(y => y === i ? 0 : y > i ? y - 1 : y);
+  }, true);
+});
+$('#yarnAdd').onclick = () => act(() => {
+  const p = S.p, usedL = new Set(p.yarns.map(y => y.letter));
+  const letter = [...M.LETTERS].find(l => !usedL.has(l)) || '?';
+  p.yarns.push({ letter, name: `Colour ${letter}`, hex: M.nextYarnColour(p) });
+}, true);
+$('#stripeYarns').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = +b.dataset.i;
+  stripeSet.has(i) ? stripeSet.delete(i) : stripeSet.add(i);
+  b.classList.toggle('on', stripeSet.has(i));
+});
+$('#planApply').onclick = () => act(() => {
+  const p = S.p, a = clamp(+$('#planFrom').value - 1, 0, p.h - 1), b = clamp(+$('#planTo').value - 1, 0, p.h - 1);
+  const which = $('#planWhich').value, y = +$('#planYarn').value;
+  for (let r = Math.min(a, b); r <= Math.max(a, b); r++) {
+    if (which === 'odd' && r % 2) continue;
+    if (which === 'even' && !(r % 2)) continue;
+    p.rowYarn[r] = y;
+  }
+}, true);
+$('#stripeApply').onclick = () => act(() => {
+  const p = S.p, list = [...stripeSet].sort((a, b) => a - b);
+  if (!list.length) return;
+  const par = $('#stripeWhich').value === 'even' ? 1 : 0, every = Math.max(1, +$('#stripeEvery').value || 1);
+  let n = 0;
+  for (let r = par; r < p.h; r += 2) { p.rowYarn[r] = list[Math.floor(n / every) % list.length]; n++; }
+}, true);
+$('#planReset').onclick = () => act(() => { S.p.rowYarn = S.p.rowYarn.map((_, r) => r % 2); }, true);
+
+// ----- pattern
+function fillPatternForm() {
+  const p = S.p;
+  $('#projName').value = p.name;
+  $('#pDesigner').value = p.designer || '';
+  $$('#pMode button').forEach(b => b.classList.toggle('on', b.dataset.v === p.mode));
+  $('#pBorder').checked = !!p.border;
+  $('#pBorder').disabled = p.mode === 'round';
+  $('#pPre').value = p.repeat.pre; $('#pSize').value = p.repeat.size; $('#pCount').value = p.repeat.count;
+  $('#pPost').value = M.post(p); $('#pRows').value = p.h;
+  $('#pSizes').value = p.sizes || '';
+  $('#pFP').value = p.fpdc;
+  renderLayoutPic();
+}
+function renderLayoutPic() {
+  const pre = +$('#pPre').value || 0, size = +$('#pSize').value || 1, count = +$('#pCount').value || 1, post = +$('#pPost').value || 0;
+  const tot = pre + size * count + post;
+  const parts = [];
+  if (S.p.border && S.p.mode !== 'round') parts.push(['ex', 1, '↗']);
+  if (post) parts.push(['ex', post, post]);
+  for (let k = count; k >= 1; k--) parts.push(['rep', size, count > 6 && k > 1 && k < count ? '' : `#${k}`]);
+  if (pre) parts.push(['ex', pre, pre]);
+  if (S.p.border && S.p.mode !== 'round') parts.push(['ex', 1, '↖']);
+  $('#layoutPic').innerHTML = parts.map(([c, n, t]) => `<div class="${c}" style="flex:${n}">${t}</div>`).join('');
+  $('#layoutPic').title = `${tot} stitches in the chart, worked right to left`;
+}
+['#pPre', '#pSize', '#pCount', '#pPost'].forEach(s => $(s).addEventListener('input', renderLayoutPic));
+$('#pApply').onclick = () => {
+  const v = id => Math.max(0, Math.round(+$(id).value || 0));
+  const o = { pre: v('#pPre'), size: Math.max(1, v('#pSize')), count: Math.max(1, v('#pCount')), postN: v('#pPost'), rows: Math.max(2, v('#pRows')) };
+  if (o.pre + o.size * o.count + o.postN > 600 || o.rows > 1200) { toast('That is very big — up to 600 stitches and 1200 rows'); return; }
+  act(() => M.relayout(S.p, o), true);
+  zoomFit();
+  toast(`${S.p.w} stitches × ${S.p.h} rows`);
+};
+$('#projName').addEventListener('change', e => act(() => { S.p.name = e.target.value.trim() || 'Untitled pattern'; }));
+$('#pDesigner').addEventListener('change', e => act(() => { S.p.designer = e.target.value; }));
+$$('#pMode button').forEach(b => b.addEventListener('click', () => act(() => { S.p.mode = b.dataset.v; }, true)));
+$('#pBorder').addEventListener('change', e => act(() => { S.p.border = e.target.checked; }, true));
+$('#pSizes').addEventListener('change', e => act(() => { S.p.sizes = e.target.value; }));
+$('#pFP').addEventListener('change', e => act(() => { S.p.fpdc = e.target.value; }));
+
+// ----- size & yarn
+function fillSizeForm() {
+  const p = S.p;
+  $('#gSt').value = p.gauge.st; $('#gRows').value = p.gauge.rows;
+  $('#ySc').value = p.yarnCalc.scCm; $('#yDc').value = p.yarnCalc.dcCm; $('#yTail').value = p.yarnCalc.tailCm;
+  $('#yM').value = p.yarnCalc.mPerBall; $('#yG').value = p.yarnCalc.gPerBall;
+}
+[['#gSt', 'gauge', 'st'], ['#gRows', 'gauge', 'rows'], ['#ySc', 'yarnCalc', 'scCm'], ['#yDc', 'yarnCalc', 'dcCm'], ['#yTail', 'yarnCalc', 'tailCm'], ['#yM', 'yarnCalc', 'mPerBall'], ['#yG', 'yarnCalc', 'gPerBall']]
+  .forEach(([sel, grp, k]) => $(sel).addEventListener('input', e => { S.p[grp][k] = +e.target.value || 0; scheduleSave(); renderSize(); }));
+function renderSize() {
+  if (S.tab !== 'size') return;
+  const p = S.p, g = p.gauge, flat = p.mode !== 'round';
+  const extra = p.w - p.repeat.size * p.repeat.count + (p.border && flat ? 2 : 0);
+  const sizes = String(p.sizes || '').split(/[,;/ ]+/).map(Number).filter(n => n > 0);
+  const list = sizes.length ? sizes : [p.repeat.count];
+  const cm = (n, per) => per ? (n / per * 10) : 0;
+  const inch = v => (v / 2.54).toFixed(1);
+  const hCm = cm(p.h, g.rows);
+  $('#sizeOut').innerHTML = `<table class="t"><tr><th>${sizes.length ? 'Size' : ''}</th><th>Repeats</th><th>Stitches</th><th>Width</th><th>Height (chart)</th></tr>
+    ${list.map((n, i) => {
+      const st = extra + p.repeat.size * n, w = cm(st, g.st);
+      return `<tr><td>${sizes.length ? i + 1 : 'Chart'}</td><td>${n}</td><td>${st}</td><td>${w.toFixed(1)} cm · ${inch(w)}″</td><td>${hCm.toFixed(1)} cm · ${inch(hCm)}″</td></tr>`;
+    }).join('')}</table>`;
+  const st = M.stats(p), yc = p.yarnCalc;
+  const scale = n => (extra + p.repeat.size * n) / (p.w + (p.border && flat ? 2 : 0));
+  $('#yarnOut').innerHTML = `<table class="t"><tr><th>Yarn</th><th>Rows</th><th>SC</th><th>DC</th><th>Metres</th><th>Balls / grams</th></tr>
+    ${p.yarns.map((y, i) => {
+      const s = st[i]; if (!s.rows) return '';
+      const m = (s.sc * yc.scCm + s.dc * yc.dcCm + s.rows * 2 * yc.tailCm) / 100;
+      const per = list.map(n => {
+        const mm = (s.sc * yc.scCm + s.dc * yc.dcCm) / 100 * scale(n) + s.rows * 2 * yc.tailCm / 100;
+        return `${Math.ceil(mm / yc.mPerBall)} · ${Math.round(mm / yc.mPerBall * yc.gPerBall)} g`;
+      }).join('<br>');
+      return `<tr><td><i class="sw" style="background:${y.hex}"></i>${esc(y.letter)} ${esc(y.name)}</td><td>${s.rows}</td><td>${s.sc}</td><td>${s.dc}</td><td>${Math.round(m)}</td><td>${per}</td></tr>`;
+    }).join('')}</table>
+    <p class="hint">Counts are for the chart as drawn${sizes.length ? '; balls and grams are per size' : ''}. Border stitches count as SC.</p>`;
+}
+
+// ----- check
+function renderCheck() {
+  if (S.tab !== 'check') return;
+  const list = S.issues;
+  if (!list.length) { $('#issueList').innerHTML = '<li class="ok">✓ Everything can be crocheted as drawn.</li>'; return; }
+  $('#issueList').innerHTML = list.slice(0, 400).map((is, i) => `<li class="${is.level}" data-i="${i}"><span class="lv"></span><span>${esc(is.msg)}<span class="where">Row ${is.r + 1}${is.x >= 0 ? ` · stitch ${M.stitchNo(S.p, is.x)}` : ''}</span></span></li>`).join('')
+    + (list.length > 400 ? `<li class="ok">… and ${list.length - 400} more</li>` : '');
+}
+$('#issueList').addEventListener('click', e => {
+  const li = e.target.closest('li[data-i]'); if (!li) return;
+  const is = S.issues[+li.dataset.i];
+  S.row = is.r; S.hover = is.x >= 0 ? { r: is.r, x: is.x } : null;
+  scrollToCell(is.r, is.x >= 0 ? is.x : null);
+});
+$('#fixStacked').onclick = () => {
+  const n = act(() => M.fixStacked(S.p));
+  toast(n ? `Removed ${n} stacked DC${n > 1 ? 's' : ''}` : 'No stacked DCs');
+};
+
+// ---------------- saving & library ----------------
+let saveTimer = 0;
+function scheduleSave() {
+  $('#saveState').textContent = 'Saving…'; $('#saveState').classList.add('busy');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 700);
+}
+async function saveNow() {
+  clearTimeout(saveTimer);
+  const p = S.p;
+  try {
+    await DB.save({ id: p.id, name: p.name, modified: p.modified, w: p.w, h: p.h, thumb: thumb(p, S.look || M.lookGrid(p)), data: M.toJSON(p) });
+    localStorage.setItem('lykkja.last', p.id);
+    $('#saveState').textContent = 'Saved'; $('#saveState').classList.remove('busy');
+  } catch (err) {
+    $('#saveState').textContent = 'Not saved!';
+    console.error(err);
+  }
+}
+window.addEventListener('beforeunload', () => { if (saveTimer) saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+
+function openProject(p) {
+  S.p = p; S.sel = null; S.ghost = null; S.row = null; S.hover = null;
+  H.undo.length = 0; H.redo.length = 0; syncUndo();
+  S.look = M.lookGrid(p); S.issues = M.check(p);
+  pv.reps = null;
+  fillPatternForm(); fillSizeForm(); syncWordingForm(); renderColours(); syncToggles();
+  updateSpacer(); zoomFit(); updateIssuesPill(); renderPanels();
+  localStorage.setItem('lykkja.last', p.id);
+  document.title = `${p.name} — Lykkja`;
+}
+
+async function renderLibrary() {
+  const recs = (await DB.all()).sort((a, b) => b.modified - a.modified);
+  $('#libGrid').innerHTML = recs.map(r => `<div class="card ${r.id === S.p.id ? 'cur' : ''}" data-id="${r.id}">
+      <div class="th" data-a="open"><img src="${r.thumb}" alt=""></div>
+      <div class="meta"><b>${esc(r.name)}</b><span>${r.w} × ${r.h} · ${new Date(r.modified).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
+      <div class="acts"><button data-a="open">Open</button><button data-a="dup">Copy</button><button data-a="file">File</button><button data-a="del" class="del">Delete</button></div>
+    </div>`).join('') || '<p class="hint">No patterns yet.</p>';
+}
+$('#btnLibrary').onclick = async () => { await saveNow(); await renderLibrary(); $('#dlgLibrary').showModal(); };
+$('#libGrid').addEventListener('click', async e => {
+  const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+  const id = e.target.closest('.card').dataset.id;
+  const rec = await DB.load(id); if (!rec) return;
+  if (a === 'open') { openProject(M.fromJSON(rec.data)); $('#dlgLibrary').close(); }
+  if (a === 'dup') {
+    const p = M.fromJSON(rec.data); p.id = M.uid(); p.name += ' (copy)'; p.modified = Date.now();
+    await DB.save({ ...rec, id: p.id, name: p.name, modified: p.modified, data: M.toJSON(p) });
+    renderLibrary();
+  }
+  if (a === 'file') EX.downloadProject(M.fromJSON(rec.data));
+  if (a === 'del') {
+    if (!confirm(`Delete “${rec.name}” from this browser? Save it as a file first if you might want it again.`)) return;
+    await DB.remove(id);
+    if (id === S.p.id) {
+      const rest = (await DB.all()).sort((a, b) => b.modified - a.modified);
+      openProject(rest.length ? M.fromJSON(rest[0].data) : demoProject());
+    }
+    renderLibrary();
+  }
+});
+$('#libNew').onclick = () => { $('#dlgLibrary').close(); openNewDialog(); };
+$('#libOpen').onclick = () => $('#fileOpen').click();
+$('#libBackup').onclick = async () => {
+  await saveNow();
+  const recs = await DB.all();
+  const blob = new Blob([JSON.stringify(recs.map(r => r.data))], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `lykkja-backup-${new Date().toISOString().slice(0, 10)}.lykkja`;
+  a.click();
+};
+$('#fileOpen').addEventListener('change', async e => {
+  let opened = null, n = 0;
+  const existing = new Set((await DB.all()).map(r => r.id));
+  for (const f of e.target.files) {
+    try {
+      const o = JSON.parse(await f.text());
+      for (const d of Array.isArray(o) ? o : [o]) {
+        const p = M.fromJSON(d);
+        if (!Array.isArray(o) && existing.has(p.id)) { p.id = M.uid(); }
+        await DB.save({ id: p.id, name: p.name, modified: p.modified || Date.now(), w: p.w, h: p.h, thumb: thumb(p, M.lookGrid(p)), data: M.toJSON(p) });
+        opened = p; n++;
+      }
+    } catch (err) { toast(`Could not read ${f.name}`); console.error(err); }
+  }
+  e.target.value = '';
+  if (n === 1 && opened) { openProject(opened); $('#dlgLibrary').close(); }
+  else if (n) { toast(`${n} patterns added`); renderLibrary(); }
+});
+// drop a .lykkja file anywhere
+document.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file')) e.preventDefault(); });
+document.addEventListener('drop', async e => {
+  if ($('#dlgPicture').open) return;
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  e.preventDefault();
+  if (/\.(lykkja|json)$/i.test(f.name)) {
+    const dt = new DataTransfer(); dt.items.add(f);
+    $('#fileOpen').files = dt.files; $('#fileOpen').dispatchEvent(new Event('change'));
+  } else if (f.type.startsWith('image/')) { openPicture(f); }
+});
+
+// ---------------- new pattern ----------------
+let newMode = 'flat';
+function openNewDialog() { $('#dlgNew').showModal(); $('#nName').select(); }
+$('#btnNew').onclick = openNewDialog;
+$$('#nMode button').forEach(b => b.addEventListener('click', () => { newMode = b.dataset.v; $$('#nMode button').forEach(x => x.classList.toggle('on', x === b)); }));
+$('#newForm').addEventListener('submit', async e => {
+  if (e.submitter?.value !== 'ok') return;
+  const n = id => Math.max(0, Math.round(+$(id).value || 0));
+  await saveNow();
+  const p = M.newProject({ name: $('#nName').value.trim() || 'New pattern', pre: n('#nPre'), size: Math.max(1, n('#nSize')), count: Math.max(1, n('#nCount')), post: n('#nPost'), rows: Math.max(2, n('#nRows')), mode: newMode });
+  if (newMode === 'round') p.border = false;
+  openProject(p); saveNow();
+});
+
+// ---------------- export ----------------
+$('#btnExport').onclick = () => {
+  const p = S.p;
+  $('#xTitle').value = p.print.title || p.name;
+  $('#xCols').value = p.print.cols; $('#xRows').value = p.print.rows;
+  updatePagesHint();
+  $('#dlgExport').showModal();
+};
+function readExport() {
+  const p = S.p;
+  p.print.title = $('#xTitle').value; p.print.cols = clamp(+$('#xCols').value || 60, 10, 200); p.print.rows = clamp(+$('#xRows').value || 60, 10, 200);
+  scheduleSave();
+  return { title: p.print.title, cols: p.print.cols, rows: p.print.rows, colored: $('#xColored').checked };
+}
+function updatePagesHint() {
+  const o = readExport();
+  const n = EX.chartPages(S.p, o.cols, o.rows).length;
+  $('#xPages').textContent = `The chart fills ${n} page${n > 1 ? 's' : ''} (Chart 1A, 1B … from the right, rows from the bottom).`;
+}
+['#xCols', '#xRows'].forEach(s => $(s).addEventListener('input', updatePagesHint));
+function fabricURL() {
+  const cv = document.createElement('canvas');
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-9999px;top:0;width:1400px;height:1400px';
+  box.appendChild(cv); document.body.appendChild(box);
+  drawFabric(cv, S.p, { reps: pv.reps || S.p.repeat.count, tiles: pv.tiles });
+  const url = cv.toDataURL('image/png');
+  box.remove();
+  return url;
+}
+$('#xPrint').onclick = () => {
+  const o = readExport();
+  EX.printPattern(S.p, { ...o, key: $('#xKey').checked, charts: $('#xCharts').checked, written: $('#xWritten').checked, preview: $('#xPreview').checked, previewURL: $('#xPreview').checked ? fabricURL() : null });
+};
+$('#xPagesPNG').onclick = async () => { await EX.downloadPagesPNG(S.p, { ...readExport(), cell: 22 }); };
+$('#xWholePNG').onclick = () => EX.downloadPNG(S.p, { colored: readExport().colored, cell: 22, title: readExport().title.toUpperCase() });
+$('#xSVG').onclick = () => EX.downloadSVG(S.p, { colored: readExport().colored, cell: 20, title: readExport().title.toUpperCase() });
+$('#xFabricPNG').onclick = () => {
+  const a = document.createElement('a'); a.href = fabricURL(); a.download = `${EX.safeName(S.p.name)}_fabric.png`; a.click();
+};
+$('#xCopy').onclick = async () => { await EX.copyRich(S.p); toast('Copied — paste it into Word'); };
+$('#xTxt').onclick = () => EX.downloadText(S.p);
+$('#xProject').onclick = () => EX.downloadProject(S.p);
+
+// ---------------- picture → chart ----------------
+const pic = { img: null };
+$('#btnPicture').onclick = () => openPicture();
+function openPicture(file) {
+  const p = S.p;
+  $('#picW').value = p.w; $('#picH').value = p.h;
+  $('#dlgPicture').showModal();
+  if (file) usePicture(file);
+}
+$('#picDrop').addEventListener('click', () => $('#picFile').click());
+$('#picFile').addEventListener('change', e => e.target.files[0] && usePicture(e.target.files[0]));
+['dragover', 'dragenter'].forEach(t => $('#picDrop').addEventListener(t, e => { e.preventDefault(); $('#picDrop').classList.add('over'); }));
+$('#picDrop').addEventListener('dragleave', () => $('#picDrop').classList.remove('over'));
+$('#picDrop').addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); $('#picDrop').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) usePicture(f); });
+async function usePicture(f) {
+  try { pic.img = await loadImage(f); } catch { toast('That picture could not be opened'); return; }
+  fitPicRows();
+  $('#picApply').disabled = false;
+  renderPic();
+}
+function fitPicRows() {
+  if (!pic.img || !$('#picKeep').checked) return;
+  const w = +$('#picW').value || S.p.w, g = S.p.gauge;
+  $('#picH').value = Math.max(4, Math.round(w * pic.img.height / pic.img.width * (g.rows / g.st)));
+}
+$('#picW').addEventListener('input', () => { fitPicRows(); renderPic(); });
+$('#picH').addEventListener('input', () => { $('#picKeep').checked = false; renderPic(); });
+$('#picKeep').addEventListener('change', () => { fitPicRows(); renderPic(); });
+$('#picT').addEventListener('input', renderPic);
+$('#picInv').addEventListener('change', renderPic);
+function picLook() {
+  const w = clamp(+$('#picW').value || 10, 4, 600), h = clamp(+$('#picH').value || 10, 4, 1200);
+  return { w, h, look: toLook(sample(pic.img, w, h), +$('#picT').value, $('#picInv').checked) };
+}
+// Picture look → the look the chart can really make
+function picSolve() {
+  const { w, h, look } = picLook();
+  const q = M.newProject({ pre: 0, size: w, count: 1, rows: h });
+  q.rowYarn = Array.from({ length: h }, (_, r) => r < S.p.h ? S.p.rowYarn[r] : (r >= 2 ? 0 : r % 2));
+  for (let r = S.p.h; r < h; r++) q.rowYarn[r] = q.rowYarn[r - 2];
+  const target = new Uint8Array(w * h);
+  for (let r = 0; r < h; r++) for (let x = 0; x < w; x++) {
+    const role = look[r * w + x];
+    target[r * w + x] = (r % 2 === role) ? q.rowYarn[r] : (r + 1 < h ? q.rowYarn[r + 1] : q.rowYarn[r]);
+  }
+  const fixes = M.solveLook(q, target);
+  return { q, fixes };
+}
+function renderPic() {
+  if (!pic.img) return;
+  const { q, fixes } = picSolve();
+  const w = q.w, h = q.h, look = M.lookGrid(q), cv = $('#picPreview');
+  const k = Math.max(1, Math.floor(Math.min(420 / w, 240 / h)));
+  cv.width = w * k; cv.height = h * k;
+  const c = cv.getContext('2d');
+  for (let r = 0; r < h; r++) for (let x = 0; x < w; x++) {
+    c.fillStyle = S.p.yarns[look[r * w + x]]?.hex || '#ccc';
+    c.fillRect(x * k, (h - 1 - r) * k, k, k);
+  }
+  $('#picInfo').textContent = `${w} stitches × ${h} rows — shown as it will really crochet${fixes ? ` (${fixes} spots simplified)` : ''}. This replaces the drawing in the chart; you can undo.`;
+}
+$('#picApply').onclick = () => {
+  const { q, fixes } = picSolve();
+  act(() => {
+    const p = S.p;
+    if (q.w !== p.w || q.h !== p.h) {
+      const fits = q.w === p.w;
+      M.relayout(p, fits ? { pre: p.repeat.pre, size: p.repeat.size, count: p.repeat.count, postN: M.post(p), rows: q.h } : { pre: 0, size: q.w, count: 1, postN: 0, rows: q.h });
+    }
+    p.cells = q.cells.slice();
+    p.rowYarn = [...q.rowYarn];
+    p.fpOv = {};
+  }, true);
+  $('#dlgPicture').close();
+  zoomFit();
+  toast(fixes ? `Chart made. ${fixes} spots were simplified so every DC can be worked.` : 'Chart made — every DC can be worked.');
+};
+
+// ---------------- misc ----------------
+$('#btnHelp').onclick = () => $('#dlgHelp').showModal();
+$$('[data-close]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); b.closest('dialog').close(); }));
+$$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+
+let toastTimer = 0;
+function toast(t, ms = 2600) {
+  const el = $('#toast'); el.textContent = t; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), ms);
+}
+
+// panel splitter
+(() => {
+  const sp = $('#splitter');
+  if (prefs.panelW) document.documentElement.style.setProperty('--panel-w', prefs.panelW + 'px');
+  sp.addEventListener('pointerdown', e => {
+    sp.setPointerCapture(e.pointerId); sp.classList.add('drag');
+    const move = ev => {
+      const w = clamp(innerWidth - ev.clientX, 300, innerWidth * 0.6);
+      document.documentElement.style.setProperty('--panel-w', w + 'px'); prefs.panelW = Math.round(w);
+    };
+    const up = () => { sp.removeEventListener('pointermove', move); sp.classList.remove('drag'); savePrefs(); renderPreview(); };
+    sp.addEventListener('pointermove', move);
+    sp.addEventListener('pointerup', up, { once: true });
+  });
+})();
+
+// ---------------- the first pattern ----------------
+function demoProject() {
+  // An original sampler: nested diamonds on a 16-stitch repeat.
+  const p = M.newProject({ name: 'Sampler — diamonds', pre: 1, size: 16, count: 4, post: 0, rows: 34 });
+  p.yarns[0] = { letter: 'A', name: 'Main colour', hex: '#f4efe6' };
+  p.yarns[1] = { letter: 'B', name: 'Contrast colour', hex: '#1aa6b7' };
+  const target = new Uint8Array(p.w * p.h);
+  for (let r = 0; r < p.h; r++) for (let x = 0; x < p.w; x++) {
+    const reg = M.region(p, x);
+    let role = 0;
+    if (reg.zone === 'rep' && r >= 2 && r < p.h - 2) {
+      const d = Math.abs(reg.o - 7.5) + Math.abs(((r - 2) % 16) - 7.5);
+      role = (d < 3 || (d >= 6 && d < 8) || d >= 13) ? 1 : 0;
+    }
+    target[r * p.w + x] = (r % 2 === role) ? p.rowYarn[r] : (r + 1 < p.h ? p.rowYarn[r + 1] : p.rowYarn[r]);
+  }
+  M.solveLook(p, target);
+  return p;
+}
+
+async function boot() {
+  setSym(M.L1); setBrush(1);
+  DB.persist();
+  let p = null;
+  try {
+    const last = localStorage.getItem('lykkja.last');
+    const rec = last && await DB.load(last);
+    if (rec) p = M.fromJSON(rec.data);
+    else {
+      const recs = await DB.all();
+      if (recs.length) p = M.fromJSON(recs.sort((a, b) => b.modified - a.modified)[0].data);
+    }
+  } catch (err) { console.error(err); }
+  if (!p) p = demoProject();
+  openProject(p);
+  setTab(S.tab);
+  setTool('x');
+  $('#tip').hidden = true;
+  saveNow();
+}
+boot();
+
+// for checking in the console
+window.lykkja = { S, M, writtenRows };
+void fmtSizes;

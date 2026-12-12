@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lykkja — mosaic pattern studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d1b22'/%3E%3Cpath d='M8 8h4v4H8zM20 8h4v4h-4zM14 14h4v4h-4zM8 20h4v4H8zM20 20h4v4h-4z' fill='%2337c6c0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=1">
+</head>
+<body>
+<header class="top">
+  <button class="brand" id="btnLibrary" title="Your patterns">
+    <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="word">Lykkja</span>
+  </button>
+  <input id="projName" class="proj-name" spellcheck="false" aria-label="Pattern name">
+  <span id="saveState" class="save-state">Saved</span>
+  <div class="top-actions">
+    <button id="btnUndo" class="icon" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button id="btnRedo" class="icon" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <button id="btnPicture" class="ghost" title="Make a chart from a picture">Picture → chart</button>
+    <button id="btnNew" class="ghost">New</button>
+    <button id="btnHelp" class="ghost" title="How it works">Help</button>
+    <button id="btnExport" class="primary">Export</button>
+  </div>
+</header>
+
+<main class="work">
+  <aside class="tools" id="tools">
+    <div class="tgroup">
+      <button data-tool="x" class="tool" title="Draw X — DC (X)"><b>X</b><small>DC</small></button>
+      <button data-tool="slant" class="tool" id="slantTool" title="Slanted and together DCs (1–6)"><b id="slantGlyph">/</b><small id="slantName">slant</small></button>
+      <div class="slants" id="slants">
+        <button data-sym="2" title="/ DC slanted 1 ST left (1)">/</button>
+        <button data-sym="3" title="// DC slanted 2 ST left (2)">//</button>
+        <button data-sym="4" title="\ DC slanted 1 ST right (3)">\</button>
+        <button data-sym="5" title="\\ DC slanted 2 ST right (4)">\\</button>
+        <button data-sym="6" title="Ʌ DC 2tog (5)">Ʌ</button>
+        <button data-sym="7" title="Ѧ DC 3tog (6)">Ѧ</button>
+      </div>
+      <button data-tool="erase" class="tool" title="Erase — back to SC (E)"><svg viewBox="0 0 24 24"><path d="m7 21-4-4 10-10 8 8-6 6"/><path d="M7 21h13"/><path d="m9 11 8 8"/></svg><small>SC</small></button>
+    </div>
+    <div class="tgroup">
+      <button data-tool="paint" class="tool" title="Paint the look — the app places the DCs (P)"><svg viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 1 3 3c0 3-6 8-9 9l-2-2c1-3 6-10 8-10z"/><path d="M10 13c-3 0-5 2-5 4 0 1-1 2-2 2 2 2 6 2 8 0 1-1 1-3-1-6"/></svg><small>Look</small></button>
+      <button data-tool="fill" class="tool" title="Fill an area of the look (F)"><svg viewBox="0 0 24 24"><path d="m19 11-8-8-8.5 8.5a2 2 0 0 0 0 2.8l5.7 5.7a2 2 0 0 0 2.8 0z"/><path d="M5 2l5 5"/><path d="M21 15s2 3 2 4a2 2 0 0 1-4 0c0-1 2-4 2-4"/></svg><small>Fill</small></button>
+      <div class="brushes" id="brushes" title="Which colour the look tools paint (A / B)">
+        <button data-brush="0" id="brushA">A</button>
+        <button data-brush="1" id="brushB">B</button>
+      </div>
+    </div>
+    <div class="tgroup">
+      <button data-tool="fp" class="tool" title="Choose DC or FPDC for a stitch (T)"><b class="fp">FP</b><small>post</small></button>
+      <button data-tool="select" class="tool" title="Select, copy, paste, flip (S)"><svg viewBox="0 0 24 24"><path d="M5 3h2M11 3h2M17 3h2M21 5v2M21 11v2M21 17v2M19 21h-2M13 21h-2M7 21H5M3 19v-2M3 13v-2M3 7V5"/></svg><small>Select</small></button>
+    </div>
+    <div class="tgroup toggles">
+      <button data-toggle="link" class="tog" title="Draw in every repeat at once (L)"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><small>Repeats</small></button>
+      <button data-toggle="mirror" class="tog" title="Mirror left–right inside the repeat (M)"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 7 3 12l5 5z"/><path d="m16 7 5 5-5 5z"/></svg><small>Mirror</small></button>
+      <button data-toggle="colored" class="tog" title="Show colours in the chart (C)"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg><small>Colour</small></button>
+      <button data-toggle="showFP" class="tog" title="Mark which DCs are written as FPDC"><b class="fp">◥</b><small>FPDC</small></button>
+    </div>
+    <div class="tgroup zoom">
+      <button id="zoomIn" title="Zoom in (+)">+</button>
+      <button id="zoomFit" title="Fit (0)">fit</button>
+      <button id="zoomOut" title="Zoom out (−)">−</button>
+    </div>
+  </aside>
+
+  <section class="chart-wrap">
+    <div class="chart-scroll" id="chartScroll"><div id="chartSpacer"></div></div>
+    <canvas id="chartCanvas"></canvas>
+    <div class="status" id="status">
+      <span id="stHover">Point at the chart</span>
+      <span class="grow"></span>
+      <span id="stSel"></span>
+      <button id="stIssues" class="issues-pill" hidden></button>
+    </div>
+    <div class="tip" id="tip" hidden></div>
+  </section>
+
+  <div class="splitter" id="splitter" title="Drag to resize"></div>
+
+  <aside class="panel" id="panel">
+    <nav class="tabs" id="tabs">
+      <button data-tab="preview" class="on">Preview</button>
+      <button data-tab="written">Written</button>
+      <button data-tab="colours">Colours</button>
+      <button data-tab="pattern">Pattern</button>
+      <button data-tab="size">Size &amp; yarn</button>
+      <button data-tab="check">Check <span class="count" id="checkCount"></span></button>
+    </nav>
+
+    <div class="tabbody" data-body="preview">
+      <div class="bar">
+        <div class="seg" id="pvSide"><button data-v="front" class="on">Front</button><button data-v="back">Back</button></div>
+        <label class="mini">Repeats <input type="number" id="pvReps" min="1" max="40" value="3"></label>
+        <label class="mini">Chart × <input type="number" id="pvTiles" min="1" max="10" value="1"></label>
+        <input type="range" id="pvZoom" min="1" max="4" step="0.25" value="1" title="Zoom">
+      </div>
+      <div class="fabric" id="fabricBox"><canvas id="fabric"></canvas></div>
+      <p class="hint">The front shows the mosaic; the back is striped. Click the fabric to find that stitch in the chart.</p>
+    </div>
+
+    <div class="tabbody" data-body="written" hidden>
+      <div class="bar">
+        <button id="wCopy" class="primary sm">Copy for Word</button>
+        <button id="wTxt" class="sm">Download .txt</button>
+        <span class="grow"></span>
+        <select id="wPreset" class="sm" title="Wording">
+          <option value="modern">Arabia wording</option>
+          <option value="classic">ALDA wording</option>
+          <option value="custom">My own wording</option>
+        </select>
+      </div>
+      <details class="wording" id="wordingBox">
+        <summary>Wording &amp; options</summary>
+        <label class="chk"><input type="checkbox" id="wColorEvery"> Name the colour in every row</label>
+        <label class="chk"><input type="checkbox" id="wCount"> Stitch count at the end of each row</label>
+        <label>Start of row <input id="wBegin"></label>
+        <label>Repeat ending <input id="wAsNeeded"></label>
+        <label>End of row <input id="wEnd"></label>
+        <label>Start of round <input id="wRStart"></label>
+        <label>End of round <input id="wREnd"></label>
+      </details>
+      <div class="summary" id="wSummary"></div>
+      <ol class="rows" id="wRows"></ol>
+    </div>
+
+    <div class="tabbody" data-body="colours" hidden>
+      <h3>Yarns</h3>
+      <div id="yarnList" class="yarns"></div>
+      <button id="yarnAdd" class="sm">+ Add a colour</button>
+      <h3>Colour plan</h3>
+      <p class="hint">Mosaic rows take turns: A rows (1, 3, 5 …) and B rows (2, 4, 6 …). Change the yarn of any rows here, or click the letter next to a row in the chart.</p>
+      <div class="plan">
+        <label>Rows <input type="number" id="planFrom" min="1" value="1"> to <input type="number" id="planTo" min="1" value="10"></label>
+        <label>which <select id="planWhich"><option value="all">all rows</option><option value="odd">A rows (odd)</option><option value="even">B rows (even)</option></select></label>
+        <label>use <select id="planYarn"></select></label>
+        <button id="planApply" class="sm primary">Apply</button>
+      </div>
+      <div class="plan">
+        <label>Stripe the <select id="stripeWhich"><option value="even">B rows</option><option value="odd">A rows</option></select> through</label>
+        <div id="stripeYarns" class="chips"></div>
+        <label>changing every <input type="number" id="stripeEvery" min="1" value="1"> of those rows</label>
+        <button id="stripeApply" class="sm primary">Stripe</button>
+      </div>
+      <button id="planReset" class="sm">Back to plain A / B</button>
+    </div>
+
+    <div class="tabbody" data-body="pattern" hidden>
+      <h3>Pattern</h3>
+      <label class="row">Designer <input id="pDesigner"></label>
+      <div class="seg wide" id="pMode"><button data-v="flat">Worked flat (cut at row end)</button><button data-v="round">In the round</button></div>
+      <label class="chk"><input type="checkbox" id="pBorder"> Border stitch at the beginning and end of each row</label>
+      <h3>Stitches &amp; rows</h3>
+      <div class="layout-pic" id="layoutPic"></div>
+      <div class="grid2">
+        <label>Before the repeat <input type="number" id="pPre" min="0"></label>
+        <label>Repeat width <input type="number" id="pSize" min="1"></label>
+        <label>Repeats in chart <input type="number" id="pCount" min="1"></label>
+        <label>After the repeat <input type="number" id="pPost" min="0"></label>
+        <label>Rows <input type="number" id="pRows" min="2"></label>
+        <label>&nbsp;<button id="pApply" class="primary sm">Apply</button></label>
+      </div>
+      <p class="hint">“Before the repeat” stitches are worked first — they sit on the right of the chart. Your drawing is kept when you change these.</p>
+      <h3>Sizes</h3>
+      <label class="row">Repeats per size <input id="pSizes" placeholder="e.g. 27, 31, 35"></label>
+      <p class="hint">Written as “[…] x 27 (31) 35”. Leave empty for “x repeats as needed”.</p>
+      <h3>Front post DCs</h3>
+      <select id="pFP" class="wide">
+        <option value="auto">FPDC around a lone DC; DC into a DC wall (Arabia)</option>
+        <option value="always">Every DC that lands on a DC is a FPDC (Alphabet)</option>
+        <option value="never">Never write FPDC (ALDA)</option>
+      </select>
+      <p class="hint">Slanted DCs that land on a DC are always FPDC. Use the <b>FP</b> tool to decide any single stitch yourself.</p>
+    </div>
+
+    <div class="tabbody" data-body="size" hidden>
+      <h3>Gauge</h3>
+      <div class="grid2">
+        <label>Stitches per 10 cm <input type="number" id="gSt" step="0.5" min="1"></label>
+        <label>Rows per 10 cm <input type="number" id="gRows" step="0.5" min="1"></label>
+      </div>
+      <div id="sizeOut" class="sizeout"></div>
+      <h3>Yarn</h3>
+      <div class="grid2">
+        <label>cm of yarn per SC <input type="number" id="ySc" step="0.1" min="0"></label>
+        <label>cm of yarn per DC <input type="number" id="yDc" step="0.1" min="0"></label>
+        <label>Tail at each end (cm) <input type="number" id="yTail" step="1" min="0"></label>
+        <label>Metres per ball <input type="number" id="yM" step="1" min="1"></label>
+        <label>Grams per ball <input type="number" id="yG" step="1" min="1"></label>
+      </div>
+      <p class="hint">Measure a swatch once: unravel 20 SC and 20 DC, divide the lengths by 20. Every row is cut, so each row adds two tails (twice the tail length is the fringe).</p>
+      <div id="yarnOut"></div>
+    </div>
+
+    <div class="tabbody" data-body="check" hidden>
+      <div class="bar"><button id="fixStacked" class="sm">Fix all stacked DCs</button><span class="grow"></span></div>
+      <ul id="issueList" class="issues"></ul>
+    </div>
+  </aside>
+</main>
+
+<div class="menu" id="menu" hidden></div>
+
+<dialog id="dlgLibrary" class="dlg wide">
+  <header><h2>Your patterns</h2><button class="close" value="cancel" data-close>×</button></header>
+  <div class="libbar">
+    <button id="libNew" class="primary">New pattern</button>
+    <button id="libOpen">Open a .lykkja file</button>
+    <button id="libBackup">Back up everything</button>
+    <span class="grow"></span>
+    <span class="hint" id="libNote">Patterns are kept in this browser on this computer.</span>
+  </div>
+  <div class="libgrid" id="libGrid"></div>
+  <input type="file" id="fileOpen" accept=".lykkja,.json,application/json" hidden multiple>
+</dialog>
+
+<dialog id="dlgNew" class="dlg">
+  <header><h2>New pattern</h2><button class="close" data-close>×</button></header>
+  <form method="dialog" id="newForm">
+    <label class="row">Name <input id="nName" value="New pattern" required></label>
+    <div class="seg wide" id="nMode"><button type="button" data-v="flat" class="on">Worked flat</button><button type="button" data-v="round">In the round</button></div>
+    <div class="grid2">
+      <label>Before the repeat <input type="number" id="nPre" value="1" min="0"></label>
+      <label>Repeat width <input type="number" id="nSize" value="20" min="1"></label>
+      <label>Repeats in chart <input type="number" id="nCount" value="3" min="1"></label>
+      <label>After the repeat <input type="number" id="nPost" value="0" min="0"></label>
+      <label>Rows <input type="number" id="nRows" value="40" min="2"></label>
+    </div>
+    <footer><button value="cancel" formnovalidate>Cancel</button><button id="nGo" class="primary" value="ok">Create</button></footer>
+  </form>
+</dialog>
+
+<dialog id="dlgExport" class="dlg">
+  <header><h2>Export</h2><button class="close" data-close>×</button></header>
+  <section>
+    <h3>Pattern pages → PDF</h3>
+    <div class="checks">
+      <label class="chk"><input type="checkbox" id="xKey" checked> Symbol key</label>
+      <label class="chk"><input type="checkbox" id="xCharts" checked> Charts</label>
+      <label class="chk"><input type="checkbox" id="xWritten" checked> Written rows</label>
+      <label class="chk"><input type="checkbox" id="xPreview"> Fabric picture</label>
+      <label class="chk"><input type="checkbox" id="xColored" checked> Colours in the chart</label>
+    </div>
+    <div class="grid3">
+      <label>Chart title <input id="xTitle"></label>
+      <label>Stitches per page <input type="number" id="xCols" min="10" max="200"></label>
+      <label>Rows per page <input type="number" id="xRows" min="10" max="200"></label>
+    </div>
+    <p class="hint" id="xPages"></p>
+    <button id="xPrint" class="primary">Print / Save as PDF</button>
+  </section>
+  <section>
+    <h3>Pictures for your own document</h3>
+    <div class="btnrow">
+      <button id="xPagesPNG">Chart pages as PNG</button>
+      <button id="xWholePNG">Whole chart PNG</button>
+      <button id="xSVG">Whole chart SVG</button>
+      <button id="xFabricPNG">Fabric picture PNG</button>
+    </div>
+  </section>
+  <section>
+    <h3>Written rows &amp; project</h3>
+    <div class="btnrow">
+      <button id="xCopy">Copy for Word</button>
+      <button id="xTxt">Download .txt</button>
+      <button id="xProject">Save project file (.lykkja)</button>
+    </div>
+  </section>
+</dialog>
+
+<dialog id="dlgPicture" class="dlg">
+  <header><h2>Picture → chart</h2><button class="close" data-close>×</button></header>
+  <p class="hint">Use a drawing, a letter, a logo or a photo. Dark parts become colour B. The app works out where every DC goes — you get a real, crochetable chart.</p>
+  <div class="picrow">
+    <label class="drop" id="picDrop"><input type="file" id="picFile" accept="image/*" hidden><span>Choose a picture<br><small>or drop it here</small></span></label>
+    <canvas id="picPreview"></canvas>
+  </div>
+  <div class="grid3">
+    <label>Stitches wide <input type="number" id="picW" min="4" max="400"></label>
+    <label>Rows high <input type="number" id="picH" min="4" max="600"></label>
+    <label>Darkness <input type="range" id="picT" min="0.05" max="0.95" step="0.01" value="0.5"></label>
+  </div>
+  <label class="chk"><input type="checkbox" id="picInv"> Swap A and B</label>
+  <label class="chk"><input type="checkbox" id="picKeep" checked> Keep rows as tall as stitches are wide (use the gauge)</label>
+  <p class="hint" id="picInfo"></p>
+  <footer><button data-close>Cancel</button><button id="picApply" class="primary" disabled>Make the chart</button></footer>
+</dialog>
+
+<dialog id="dlgHelp" class="dlg wide">
+  <header><h2>How Lykkja works</h2><button class="close" data-close>×</button></header>
+  <div class="help">
+    <div>
+      <h3>The chart</h3>
+      <p>Every row is one colour (the letter on the left). An empty box is a SC in the back loop; a symbol is a DC into the front loop two rows down. Row 1 is at the bottom and you read right to left, just like your patterns.</p>
+      <p><b>Draw X</b> adds or removes DCs. <b>Slants</b> (/ // \ \\ Ʌ Ѧ) place slanted and together DCs. <b>Erase</b> turns a box back into SC.</p>
+      <h3>Paint the look</h3>
+      <p>With <b>Look</b> and <b>Fill</b> you paint what the fabric should look like, in A or B — the app puts the X in the row above for you. Red boxes in the chart are stacked DCs that can't be worked; the <b>Check</b> tab lists them.</p>
+      <h3>Repeats &amp; mirror</h3>
+      <p>With <b>Repeats</b> on, drawing in one repeat draws in all of them. <b>Mirror</b> draws the other half of the motif for you, slants flipped.</p>
+    </div>
+    <div>
+      <h3>Written rows</h3>
+      <p>The <b>Written</b> tab writes every row in your own wording: “Row 5. Color A: work border stitch at the beginning of row, 1 DC, [9 DC, 1 SC, 10 DC] x repeats as needed…”. It spots repeated rows, and DCs that need to be front post. Double-click a row to change the text yourself; you'll be told if the chart changes after that. Add a note under any row.</p>
+      <h3>Rows</h3>
+      <p>Right-click a row number to insert, duplicate or delete rows. Click the colour letter to change the yarn for that row.</p>
+      <h3>Keys</h3>
+      <table class="keys">
+        <tr><td>X</td><td>draw DCs</td><td>1–6</td><td>slants</td></tr>
+        <tr><td>E</td><td>erase</td><td>P / F</td><td>paint / fill look</td></tr>
+        <tr><td>A / B</td><td>look colour</td><td>T</td><td>DC or FPDC</td></tr>
+        <tr><td>S</td><td>select</td><td>Ctrl C / X / V</td><td>copy / cut / paste</td></tr>
+        <tr><td>H</td><td>flip selection</td><td>Delete</td><td>clear selection</td></tr>
+        <tr><td>L / M</td><td>repeats / mirror</td><td>C</td><td>colours on/off</td></tr>
+        <tr><td>Ctrl Z</td><td>undo</td><td>Ctrl Shift Z</td><td>redo</td></tr>
+        <tr><td>+ / − / 0</td><td>zoom / fit</td><td>Space + drag</td><td>move around</td></tr>
+      </table>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" hidden></div>
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>

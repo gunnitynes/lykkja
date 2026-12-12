@@ -1,0 +1,17 @@
+# Lykkja — a mosaic crochet pattern studio
+
+Design overlay-mosaic crochet charts, see the fabric, and get the written rows — in one place, in the browser.
+
+**Open it:** https://gunnitynes.github.io/lykkja/
+
+- **Chart** — click to place X (DC), slanted DCs (/ // \ \\), DC 2tog (Ʌ) and 3tog (Ѧ). Repeats are drawn all at once; mirror draws the other half.
+- **Paint the look** — paint the colours you want to see and the DCs are placed for you, always crochetable.
+- **Picture → chart** — turn a drawing, letter or logo into a real chart.
+- **Preview** — the fabric front (mosaic) and back (stripes), any number of repeats.
+- **Written rows** — every row written out (“Row 5. Color A: work border stitch at the beginning of row, 1 DC, [9 DC, 1 SC, 10 DC] x repeats as needed…”), repeated rows found, FPDCs worked out, sizes as “x 27 (31) 35”. Your own text and notes per row.
+- **Export** — chart pages (Chart 1A, 1B…) with symbol key and written rows as PDF, charts as PNG/SVG, rows copied for Word.
+- **Size & yarn** — finished size from gauge, stitch counts and yarn per colour.
+
+Patterns are saved in the browser on your computer. Use *Back up everything* in the library now and then, or save `.lykkja` files.
+
+No install, no account. Static files: open `index.html` through any web server.
