@@ -598,6 +598,16 @@ export function solveLook(p, look) {
       }
     }
   }
+  // after a round with no corner chains, the stitches either side of each
+  // corner have nothing to work a SC into — they must be DCs
+  if (isPoly(p)) for (let r = 2; r < p.h; r++) {
+    if (!noChains(p, r - 1)) continue;
+    const s = sideLen(p, r), drop = droppedSlot(p, r);
+    for (let k = 0; k < p.poly.n; k++) for (const j of [s - 1, 0]) {
+      const x = polyIndex(p, r, k, j);
+      if (x !== drop) p.cells[r * p.w + x] = X;
+    }
+  }
   return fixStacked(p);
 }
 

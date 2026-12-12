@@ -6,7 +6,7 @@ import { drawPolyEditor, polyEditorHit, polyBox, drawPolyFabric, polyFabricHit, 
 import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes } from './written.js';
 import * as EX from './export.js';
 import * as DB from './store.js';
-import { loadImage, sample, toLook } from './image.js';
+import { initStudio } from './studio.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1060,7 +1060,7 @@ $('#fileOpen').addEventListener('change', async e => {
 // drop a .lykkja file anywhere
 document.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file')) e.preventDefault(); });
 document.addEventListener('drop', async e => {
-  if ($('#dlgPicture').open) return;
+  if ($('#dlgStudio').open) return;
   const f = e.dataTransfer.files[0]; if (!f) return;
   e.preventDefault();
   if (/\.(lykkja|json)$/i.test(f.name)) {
@@ -1140,104 +1140,18 @@ $('#xCopy').onclick = async () => { await EX.copyRich(S.p); toast('Copied — pa
 $('#xTxt').onclick = () => EX.downloadText(S.p);
 $('#xProject').onclick = () => EX.downloadProject(S.p);
 
-// ---------------- picture → chart ----------------
-const pic = { img: null };
-$('#btnPicture').onclick = () => openPicture();
-function openPicture(file) {
-  const p = S.p;
-  $('#picW').value = M.isPoly(p) ? 0 : p.w; $('#picH').value = p.h;
-  $$('.picsz').forEach(el => (el.hidden = M.isPoly(p)));
-  $('#dlgPicture').showModal();
-  if (file) usePicture(file);
-}
-$('#picDrop').addEventListener('click', () => $('#picFile').click());
-$('#picFile').addEventListener('change', e => e.target.files[0] && usePicture(e.target.files[0]));
-['dragover', 'dragenter'].forEach(t => $('#picDrop').addEventListener(t, e => { e.preventDefault(); $('#picDrop').classList.add('over'); }));
-$('#picDrop').addEventListener('dragleave', () => $('#picDrop').classList.remove('over'));
-$('#picDrop').addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); $('#picDrop').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) usePicture(f); });
-async function usePicture(f) {
-  try { pic.img = await loadImage(f); } catch { toast('That picture could not be opened'); return; }
-  fitPicRows();
-  $('#picApply').disabled = false;
-  renderPic();
-}
-function fitPicRows() {
-  if (!pic.img || !$('#picKeep').checked) return;
-  const w = +$('#picW').value || S.p.w, g = S.p.gauge;
-  $('#picH').value = Math.max(4, Math.round(w * pic.img.height / pic.img.width * (g.rows / g.st)));
-}
-$('#picW').addEventListener('input', () => { fitPicRows(); renderPic(); });
-$('#picH').addEventListener('input', () => { $('#picKeep').checked = false; renderPic(); });
-$('#picKeep').addEventListener('change', () => { fitPicRows(); renderPic(); });
-$('#picT').addEventListener('input', renderPic);
-$('#picInv').addEventListener('change', renderPic);
-function picLook() {
-  const w = clamp(+$('#picW').value || 10, 4, 600), h = clamp(+$('#picH').value || 10, 4, 1200);
-  return { w, h, look: toLook(sample(pic.img, w, h), +$('#picT').value, $('#picInv').checked) };
-}
-// Picture look → the look the chart can really make
-function picSolvePoly() {
-  const p = S.p, q = M.clone(p), N = 64;
-  const role = toLook(sample(pic.img, N, N), +$('#picT').value, $('#picInv').checked); // row 0 = bottom
-  const target = new Uint8Array(q.w * q.h);
-  for (const c of cellCentres(q)) {
-    const ix = clamp(Math.floor(c.u * N), 0, N - 1), iy = clamp(N - 1 - Math.floor(c.v * N), 0, N - 1);
-    const r = c.r, want = role[iy * N + ix];
-    target[r * q.w + c.x] = (r % 2 === want) ? q.rowYarn[r] : (r + 1 < q.h ? q.rowYarn[r + 1] : q.rowYarn[r]);
-  }
-  const fixes = M.solveLook(q, target);
-  return { q, fixes };
-}
-function picSolve() {
-  if (poly()) return picSolvePoly();
-  const { w, h, look } = picLook();
-  const q = M.newProject({ pre: 0, size: w, count: 1, rows: h });
-  q.rowYarn = Array.from({ length: h }, (_, r) => r < S.p.h ? S.p.rowYarn[r] : (r >= 2 ? 0 : r % 2));
-  for (let r = S.p.h; r < h; r++) q.rowYarn[r] = q.rowYarn[r - 2];
-  const target = new Uint8Array(w * h);
-  for (let r = 0; r < h; r++) for (let x = 0; x < w; x++) {
-    const role = look[r * w + x];
-    target[r * w + x] = (r % 2 === role) ? q.rowYarn[r] : (r + 1 < h ? q.rowYarn[r + 1] : q.rowYarn[r]);
-  }
-  const fixes = M.solveLook(q, target);
-  return { q, fixes };
-}
-function renderPic() {
-  if (!pic.img) return;
-  const { q, fixes } = picSolve();
-  if (M.isPoly(q)) {
-    const cv = $('#picPreview'), img = new Image();
-    img.onload = () => { cv.width = 240; cv.height = 240; cv.getContext('2d').drawImage(img, 0, 0, 240, 240); };
-    img.src = polyThumb(q, M.lookGrid(q), 240);
-    $('#picInfo').textContent = `${q.h} rounds — shown as it will really crochet${fixes ? ` (${fixes} spots simplified)` : ''}. The first two rounds stay plain. This replaces the drawing; you can undo.`;
-    return;
-  }
-  const w = q.w, h = q.h, look = M.lookGrid(q), cv = $('#picPreview');
-  const k = Math.max(1, Math.floor(Math.min(420 / w, 240 / h)));
-  cv.width = w * k; cv.height = h * k;
-  const c = cv.getContext('2d');
-  for (let r = 0; r < h; r++) for (let x = 0; x < w; x++) {
-    c.fillStyle = S.p.yarns[look[r * w + x]]?.hex || '#ccc';
-    c.fillRect(x * k, (h - 1 - r) * k, k, k);
-  }
-  $('#picInfo').textContent = `${w} stitches × ${h} rows — shown as it will really crochet${fixes ? ` (${fixes} spots simplified)` : ''}. This replaces the drawing in the chart; you can undo.`;
-}
-$('#picApply').onclick = () => {
-  const { q, fixes } = picSolve();
-  act(() => {
-    const p = S.p;
-    if (!M.isPoly(p) && (q.w !== p.w || q.h !== p.h)) {
-      const fits = q.w === p.w;
-      M.relayout(p, fits ? { pre: p.repeat.pre, size: p.repeat.size, count: p.repeat.count, postN: M.post(p), rows: q.h } : { pre: 0, size: q.w, count: 1, postN: 0, rows: q.h });
-    }
-    p.cells = q.cells.slice();
-    p.rowYarn = [...q.rowYarn];
-    p.fpOv = {};
-  }, true);
-  $('#dlgPicture').close();
-  zoomFit();
-  toast(fixes ? `Chart made. ${fixes} spots were simplified so every DC can be worked.` : 'Chart made — every DC can be worked.');
-};
+// ---------------- picture studio ----------------
+const studio = initStudio({
+  getP: () => S.p,
+  toast,
+  commit(fn, bad) {
+    act(() => fn(S.p), true);
+    zoomFit();
+    toast(bad ? `Chart made. ${bad} stitch${bad > 1 ? 'es were' : ' was'} simplified so every DC can be worked.` : 'Chart made — every DC can be worked.', 3600);
+  },
+});
+$('#btnPicture').onclick = () => studio.open();
+function openPicture(file) { studio.open(file); }
 
 // ---------------- misc ----------------
 $('#btnHelp').onclick = () => $('#dlgHelp').showModal();

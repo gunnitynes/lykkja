@@ -22,7 +22,7 @@
   <div class="top-actions">
     <button id="btnUndo" class="icon" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
     <button id="btnRedo" class="icon" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
-    <button id="btnPicture" class="ghost" title="Make a chart from a picture">Picture → chart</button>
+    <button id="btnPicture" class="ghost" title="Develop a design from a picture, then make the chart">Picture studio</button>
     <button id="btnNew" class="ghost">New</button>
     <button id="btnHelp" class="ghost" title="How it works">Help</button>
     <button id="btnExport" class="primary">Export</button>
@@ -292,7 +292,12 @@
       <button id="xFabricPNG">Fabric picture PNG</button>
     </div>
   </section>
-  <section>
+  <section><h3>Picture studio</h3>
+      <p>Start from a picture, from the chart you have, or from a blank page, and develop the design before any chart is made. Paint and fill in colour A or B, and set how dark counts as B, how big the picture is and where it sits (drag it with <b>Move pic</b>).</p>
+      <p><b>Clean up</b> removes small spots, smooths ragged edges, thickens one-stitch lines and makes B bolder or thinner. <b>Mirror &amp; repeat</b> keeps the design even: left↔right, top↕bottom, a repeat every N stitches, and for squares and stars the same on every side or each side mirrored. Painting follows the mirrors as you go, and <b>Make the design match</b> copies the half you keep onto the rest.</p>
+      <p>See it three ways: <b>Design</b>, <b>As crocheted</b> (what mosaic can really make; red dots mark what will be simplified) and <b>Fabric</b>. Nothing changes in your pattern until you press <b>Make the chart</b>, and that one step can be undone too.</p>
+    </section>
+    <section>
     <h3>Written rows &amp; project</h3>
     <div class="btnrow">
       <button id="xCopy">Copy for Word</button>
@@ -302,23 +307,86 @@
   </section>
 </dialog>
 
-<dialog id="dlgPicture" class="dlg">
-  <header><h2>Picture → chart</h2><button class="close" data-close>×</button></header>
-  <p class="hint">Use a drawing, a letter, a logo or a photo. Dark parts become colour B. The app works out where every DC goes — you get a real, crochetable chart.</p>
-  <div class="picrow">
-    <label class="drop" id="picDrop"><input type="file" id="picFile" accept="image/*" hidden><span>Choose a picture<br><small>or drop it here</small></span></label>
-    <canvas id="picPreview"></canvas>
+<dialog id="dlgStudio" class="studio">
+  <header class="st-top">
+    <h2>Picture studio</h2>
+    <span class="hint">Develop the design first — the chart is made when you're happy with it.</span>
+    <span class="grow"></span>
+    <button id="stUndo" class="icon" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="stRedo" class="icon" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <button id="stCancel">Cancel</button>
+    <button id="stMake" class="primary">Make the chart</button>
+  </header>
+  <div class="st-body">
+    <div class="st-tools" id="stTools">
+      <button data-tool="paint" class="tool" title="Paint (P)"><svg viewBox="0 0 24 24"><path d="M18 3l3 3-9 9-4 1 1-4z"/><path d="M4 20c2 0 3-1 3-3"/></svg><small>Paint</small></button>
+      <button data-tool="fill" class="tool" title="Fill an area (F)"><svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7-7 7z"/><path d="M20 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/></svg><small>Fill</small></button>
+      <button data-tool="pick" class="tool" title="Pick a colour from the design"><svg viewBox="0 0 24 24"><path d="m14 4 6 6-9 9H5v-6z"/></svg><small>Pick</small></button>
+      <button data-tool="move" class="tool" title="Move the picture (M)"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><small>Move pic</small></button>
+      <div class="brushes"><button data-brush="0" title="Colour A (A)">A</button><button data-brush="1" title="Colour B (B)">B</button></div>
+      <div class="sizes"><button data-size="1" title="Brush 1 (1)">1</button><button data-size="2" title="Brush 2 (2)">2</button><button data-size="3" title="Brush 3 (3)">3</button><button data-size="4" title="Brush 4 (4)">4</button></div>
+      <hr>
+      <button id="stZoomIn" class="sm">+</button><button id="stZoomFit" class="sm">fit</button><button id="stZoomOut" class="sm">−</button>
+    </div>
+    <div class="st-centre">
+      <div class="st-viewbar">
+        <div class="seg" id="stView"><button data-v="design">Design</button><button data-v="result">As crocheted</button><button data-v="fabric">Fabric</button></div>
+        <span id="stFabOpts" class="st-fabopts"><label class="mini" id="stRepsL">Repeats <input type="number" id="stReps" min="0" max="40" placeholder="all"></label><label class="mini" id="stTilesL">Chart × <input type="number" id="stTiles" min="1" max="6" value="1"></label></span>
+        <span class="grow"></span>
+        <label class="chk"><input type="checkbox" id="stShowPic"> Show the picture</label>
+        <label class="chk"><input type="checkbox" id="stMarks" checked> Mark what can't be crocheted</label>
+      </div>
+      <div class="st-stage" id="stStage"><canvas id="stCanvas"></canvas><div id="stFabricBox" class="st-fabbox" hidden><canvas id="stFabric"></canvas></div></div>
+      <div class="st-status"><span id="stHover"></span><span id="stInfo"></span></div>
+    </div>
+    <div class="st-panel">
+      <h3>Start from</h3>
+      <div class="seg wide" id="stSrc"><button data-v="picture">A picture</button><button data-v="chart">The chart</button><button data-v="blank">Blank</button></div>
+      <div id="stPicBox">
+        <label class="drop slim" id="stDrop"><input type="file" id="stFile" accept="image/*" hidden><span>Choose a picture <small>or drop it here</small></span></label>
+        <label>Darkness <input type="range" id="stT" min="0.05" max="0.95" step="0.01"></label>
+        <div class="seg wide" id="stFit"><button data-v="cover">Fill the chart</button><button data-v="contain">Whole picture</button></div>
+        <label>Picture size <input type="range" id="stZoomPic" min="0.3" max="4" step="0.01"></label>
+        <div class="st-row"><label class="chk"><input type="checkbox" id="stInv"> Swap A and B</label><label class="chk"><input type="checkbox" id="stOutline"> Outline only</label></div>
+        <button id="stCentre" class="sm">Centre the picture</button>
+        <p class="hint">Drag with <b>Move pic</b> to place it. Changing the picture settings re-reads it — Ctrl+Z brings back your painting.</p>
+      </div>
+      <h3>Size</h3>
+      <div class="grid2">
+        <label class="st-flat">Stitches wide <input type="number" id="stW" min="4" max="400"></label>
+        <label><span class="st-flat">Rows</span><span class="st-poly">Rounds</span> <input type="number" id="stH" min="3" max="600"></label>
+      </div>
+      <label class="chk st-flat"><input type="checkbox" id="stKeep"> Rows follow the picture's shape (uses your gauge)</label>
+      <button id="stSameSize" class="sm st-flat">Same size as the chart</button>
+      <h3>Clean up</h3>
+      <div class="st-btns">
+        <button data-clean="specks" class="sm">Remove spots</button>
+        <label class="mini">up to <input type="number" id="stSpeck" value="3" min="1" max="50"> st</label>
+        <button data-clean="smooth" class="sm">Smooth edges</button>
+        <button data-clean="lines" class="sm">Thicken thin lines</button>
+        <button data-clean="grow" class="sm">B bolder</button>
+        <button data-clean="shrink" class="sm">B thinner</button>
+        <button data-clean="invert" class="sm">Swap colours</button>
+        <button data-clean="clear" class="sm">Clear</button>
+      </div>
+      <button data-clean="crochet" class="sm wide-btn">Make it all crochetable</button>
+      <p class="hint">Red dots mark stitches that mosaic can't make as drawn. The chart simplifies them anyway; “Make it all crochetable” shows you how, so you can touch them up.</p>
+      <h3>Mirror &amp; repeat</h3>
+      <div class="st-flat">
+        <label class="chk"><input type="checkbox" id="stMx"> Mirror left ↔ right</label>
+        <label class="chk"><input type="checkbox" id="stMy"> Mirror top ↕ bottom</label>
+        <label class="row">Repeat every <input type="number" id="stRep" min="2" placeholder="off"> stitches</label>
+      </div>
+      <div class="st-poly">
+        <label class="chk"><input type="checkbox" id="stSides"> The same on every side</label>
+        <label class="chk"><input type="checkbox" id="stMside"> Mirror each side</label>
+      </div>
+      <div class="st-keep"><span>Keep</span><div class="seg" id="stKeepX"><button data-v="right">right half</button><button data-v="left">left half</button></div>
+        <div class="seg st-flat" id="stKeepY"><button data-v="bottom">bottom</button><button data-v="top">top</button></div></div>
+      <button id="stMatch" class="sm wide-btn">Make the design match</button>
+      <p class="hint">Painting follows the mirrors and repeats as you go. “Make the design match” copies the half you keep (and the first repeat, or the top side) onto the rest.</p>
+    </div>
   </div>
-  <div class="grid3">
-    <label class="picsz">Stitches wide <input type="number" id="picW" min="4" max="400"></label>
-    <label class="picsz">Rows high <input type="number" id="picH" min="4" max="600"></label>
-    <label>Darkness <input type="range" id="picT" min="0.05" max="0.95" step="0.01" value="0.5"></label>
-  </div>
-  <label class="chk"><input type="checkbox" id="picInv"> Swap A and B</label>
-  <span id="picSizeBox"></span>
-  <label class="chk picsz"><input type="checkbox" id="picKeep" checked> Keep rows as tall as stitches are wide (use the gauge)</label>
-  <p class="hint" id="picInfo"></p>
-  <footer><button data-close>Cancel</button><button id="picApply" class="primary" disabled>Make the chart</button></footer>
 </dialog>
 
 <dialog id="dlgHelp" class="dlg wide">
