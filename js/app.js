@@ -81,6 +81,7 @@ const poly = () => M.isPoly(S.p);
 const hitAt = (mx, my) => poly() ? polyEditorHit(S.p, S.cell, view(), mx, my) : hit(S.p, S.cell, view(), mx, my);
 const thumbOf = (p, look) => M.isPoly(p) ? polyThumb(p, look) : thumb(p, look);
 function updateSpacer() {
+  if (!S.p) return;
   if (poly()) { const sz = Math.ceil(polyBox(S.p) * S.cell); spacer.style.width = sz + 'px'; spacer.style.height = sz + 'px'; return; }
   const g = geometry(S.p, S.cell);
   spacer.style.width = g.W + 'px';
@@ -97,6 +98,7 @@ function draw() {
   if (raf) return;
   raf = requestAnimationFrame(() => {
     raf = 0;
+    if (!S.p) return;
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     (poly() ? drawPolyEditor : drawEditor)(ctx, S.p, S.cell, view(), {
