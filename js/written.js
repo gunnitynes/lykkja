@@ -442,3 +442,41 @@ export function toHTML(p) {
   }
   return h;
 }
+
+// ---------------- proofreading her own rows ----------------
+// Count the stitches a written row asks for. Brackets "[…] x 3" are
+// multiplied out; notes in round brackets are skipped. Tolerant on purpose:
+// her text and the chart's text go through the same counter and are compared.
+export function tally(text) {
+  let t = ' ' + String(text).replace(/×/g, 'x') + ' ';
+  t = t.replace(/\b(\d+)\s*(st|stitches|sts)\)/gi, ')');               // "(88 st)" counts
+  for (let g = 0; g < 6; g++) t = t.replace(/[\[(]([^\[\]()]*)[\])]\s*x\s*(\d+)(\s*times)?/gi, (m, a, n) => Array(+n).fill(a).join(', '));
+  for (let g = 0; g < 3; g++) t = t.replace(/\([^()]*\)/g, '');           // notes
+  const c = { SC: 0, DC: 0, FPDC: 0, CH: 0 };
+  t.replace(/\b(\d+)\s*(FPDC|DC|SC|CH)\b/gi, (m, n, k) => { c[k.toUpperCase()] += +n; return m; });
+  t.replace(/\b(FPDC|DC)\s*[23]\s*tog\b/gi, (m, k) => { c[k.toUpperCase()] += 1; return m; });
+  return c;
+}
+const NAMES = { SC: 'SC', DC: 'DC', FPDC: 'FPDC', CH: 'CH' };
+// Her edited rows, checked against the chart.
+export function proofread(p) {
+  const out = [];
+  if (!p.overrides || !Object.keys(p.overrides).length) return out;
+  for (const w of writtenRows(p)) {
+    if (!w.overridden) continue;
+    const a = tally(w.text), b = tally(w.generated);
+    const diff = Object.keys(NAMES).filter(k => a[k] !== b[k]);
+    const words = !Object.keys(NAMES).some(k => a[k]); // her own words, no stitch counts to compare
+    if (words) {
+      if (w.stale) out.push({ r: w.r, x: -1, level: 'note', kind: 'textstale', msg: `You wrote ${w.label} in your own words, and the chart has changed since. Read it once more against the chart.` });
+    } else if (diff.length) out.push({
+      r: w.r, x: -1, level: 'note', kind: 'text',
+      msg: `${w.label} as you wrote it has ${diff.map(k => `${a[k]} ${NAMES[k]}`).join(', ')} where the chart has ${diff.map(k => `${b[k]} ${NAMES[k]}`).join(', ')}.`,
+    });
+    else if (w.stale) out.push({
+      r: w.r, x: -1, level: 'note', kind: 'textstale',
+      msg: `You wrote ${w.label} before the chart changed. The stitch counts still match, so it is probably fine — read it once more.`,
+    });
+  }
+  return out;
+}

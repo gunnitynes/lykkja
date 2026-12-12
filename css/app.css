@@ -329,3 +329,11 @@ table.t i.sw { display: inline-block; width: 11px; height: 11px; border-radius: 
 .st-keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--ink2); }
 .drop.slim { height: auto; padding: 14px; margin: 4px 0 8px; }
 .drop.slim small { display: block; }
+
+.issues li.head { cursor: default; flex-direction: column; gap: 0; margin-top: 10px; padding-bottom: 2px; }
+.issues li.head:hover { background: none; }
+.issues li.head b { font-family: var(--serif); font-weight: 500; font-size: 15px; }
+.issues li.head span { font-size: 12px; color: var(--ink3); }
+.issues .note .lv { background: var(--accent); }
+.issues .fixes { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.issues .fixes button { padding: 2px 9px; font-size: 12px; border-radius: 6px; }

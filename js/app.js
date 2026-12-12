@@ -3,7 +3,7 @@ import * as M from './model.js';
 import { drawEditor, hit, geometry } from './chart.js';
 import { drawFabric, thumb, columns } from './fabric.js';
 import { drawPolyEditor, polyEditorHit, polyBox, drawPolyFabric, polyFabricHit, polyThumb, cellCentres } from './poly.js';
-import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes } from './written.js';
+import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes, proofread } from './written.js';
 import * as EX from './export.js';
 import * as DB from './store.js';
 import { initStudio } from './studio.js';
@@ -947,22 +947,61 @@ function issueWhere(is) {
   return `Round ${is.r + 1} · side ${q.side + 1}, stitch ${q.j + 1}`;
 }
 // ----- check
+// Three lists: problems (from the checker), design notes (almost-even
+// designs) and her own written rows checked against the chart.
+let checkList = [];
 function renderCheck() {
   if (S.tab !== 'check') return;
-  const list = S.issues;
-  if (!list.length) { $('#issueList').innerHTML = '<li class="ok">✓ Everything can be crocheted as drawn.</li>'; return; }
-  $('#issueList').innerHTML = list.slice(0, 400).map((is, i) => `<li class="${is.level}" data-i="${i}"><span class="lv"></span><span>${esc(is.msg)}<span class="where">${issueWhere(is)}</span></span></li>`).join('')
-    + (list.length > 400 ? `<li class="ok">… and ${list.length - 400} more</li>` : '');
+  const p = S.p, probs = S.issues, notes = M.designNotes(p), texts = proofread(p);
+  checkList = [...probs, ...notes, ...texts];
+  const nFix = probs.filter(M.fixesEverything).length;
+  $('#fixAll').disabled = !nFix;
+  $('#fixAll').textContent = nFix ? `Fix everything I can (${nFix})` : 'Nothing to fix automatically';
+  const kinds = {};
+  for (const is of checkList) kinds[is.kind] = (kinds[is.kind] || 0) + 1;
+  const item = (is, i) => {
+    const btns = [];
+    if (is.kind === 'text') btns.push(`<button data-fix="${i}" data-a="usechart">Use the chart's text</button><button data-fix="${i}" data-a="show">Show the row</button>`);
+    else if (is.kind === 'textstale') btns.push(`<button data-fix="${i}" data-a="keep">It's right — keep my text</button><button data-fix="${i}" data-a="show">Show the row</button>`);
+    else if (is.fixes) is.fixes.forEach((f, k) => btns.push(`<button data-fix="${i}" data-w="${k}">${esc(f.label)}</button>`));
+    else { const l = M.fixLabel(p, is); if (l) btns.push(`<button data-fix="${i}">${esc(l)}</button>`); }
+    if (btns.length && kinds[is.kind] > 1 && !['text', 'textstale', 'samecolour', 'linkedrep'].includes(is.kind)) btns.push(`<button data-fix="${i}" data-a="all">All ${kinds[is.kind]} like this</button>`);
+    return `<li class="${is.level}" data-i="${i}"><span class="lv"></span><span>${esc(is.msg)}<span class="where">${issueWhere(is)}</span>${btns.length ? `<span class="fixes">${btns.join('')}</span>` : ''}</span></li>`;
+  };
+  const sec = (title, hint, list, off) => list.length ? `<li class="head"><b>${title}</b>${hint ? `<span>${hint}</span>` : ''}</li>` + list.slice(0, 300).map((is, i) => item(is, off + i)).join('') + (list.length > 300 ? `<li class="ok">… and ${list.length - 300} more</li>` : '') : '';
+  let h = probs.length ? sec('Problems', 'Things that can\'t be crocheted as drawn, or may need a look.', probs, 0) : '<li class="ok">✓ Everything can be crocheted as drawn.</li>';
+  h += sec('Design notes', 'Not mistakes — places where the design is almost even. Often a slip of the mouse.', notes, probs.length);
+  h += sec('Your written rows', 'Rows you wrote yourself, counted against the chart.', texts, probs.length + notes.length);
+  $('#issueList').innerHTML = h;
 }
 $('#issueList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-fix]');
   const li = e.target.closest('li[data-i]'); if (!li) return;
-  const is = S.issues[+li.dataset.i];
+  const is = checkList[+(b ? b.dataset.fix : li.dataset.i)];
+  if (b) { applyFix(is, b.dataset.a, +(b.dataset.w || 0)); return; }
   S.row = is.r; S.hover = is.x >= 0 ? { r: is.r, x: is.x } : null;
   scrollToCell(is.r, is.x >= 0 ? is.x : null);
 });
-$('#fixStacked').onclick = () => {
-  const n = act(() => M.fixStacked(S.p));
-  toast(n ? `Removed ${n} stacked DC${n > 1 ? 's' : ''}` : 'No stacked DCs');
+function applyFix(is, a, w) {
+  const p = S.p;
+  if (a === 'usechart') { act(() => { delete p.overrides[is.r]; }); toast('Back to the chart\'s text'); renderWritten(true); return; }
+  if (a === 'keep') { const row = writtenRows(p).find(x => x.r === is.r); act(() => { if (p.overrides[is.r] && row) p.overrides[is.r].sig = row.generated; }); toast('Kept your text'); renderWritten(true); return; }
+  if (a === 'show') { setTab('written'); S.row = is.r; draw(); renderWritten(true); return; }
+  if (a === 'all') {
+    const n = act(() => {
+      const list = [...S.issues, ...M.designNotes(p)].filter(x => x.kind === is.kind);
+      let k = 0; for (const x of list) k += M.fixIssue(p, x, w);
+      return k;
+    });
+    toast(`${n} fixed`); return;
+  }
+  const n = act(() => M.fixIssue(p, is, w));
+  toast(n ? 'Fixed' : 'That one needs a hand — nothing was changed');
+}
+$('#fixAll').onclick = () => {
+  const n = act(() => M.fixAll(S.p));
+  const left = S.issues.filter(i => i.level === 'error').length;
+  toast(n ? `Fixed ${n} stitch${n > 1 ? 'es' : ''}${left ? ` — ${left} problem${left > 1 ? 's' : ''} still need${left > 1 ? '' : 's'} you` : ''}` : 'Nothing to fix');
 };
 
 // ---------------- saving & library ----------------

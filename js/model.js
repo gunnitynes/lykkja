@@ -338,7 +338,7 @@ export function cycleFP(p, r, x) {
 // ---------- checks ----------
 export function check(p) {
   const out = [];
-  const add = (r, x, level, msg) => out.push({ r, x, level, msg });
+  const add = (r, x, level, msg, kind) => out.push({ r, x, level, msg, kind });
   const poly = isPoly(p), row = poly ? 'round' : 'row';
   for (let r = 0; r < p.h; r++) {
     const c = count(p, r);
@@ -348,16 +348,16 @@ export function check(p) {
       const ls = legs(v);
       if (ls.includes(0)) {
         const b = below(p, r, x);
-        if (b >= 0 && get(p, r - 1, b) !== SC) add(r, x, 'error', `A DC sits straight on top of another DC. It can't reach the stitch two ${row}s down — that stitch is behind the DC below. Slant it, or move one of them.`);
+        if (b >= 0 && get(p, r - 1, b) !== SC) add(r, x, 'error', `A DC sits straight on top of another DC. It can't reach the stitch two ${row}s down — that stitch is behind the DC below. Slant it, or move one of them.`, 'stacked');
       }
-      if (!poly && r === 1) { add(r, x, 'warn', 'A DC in row 2 has no stitch two rows below it. Fine only if you work a foundation row first.'); continue; }
+      if (!poly && r === 1) { add(r, x, 'warn', 'A DC in row 2 has no stitch two rows below it. Fine only if you work a foundation row first.', 'row2'); continue; }
       if (!poly && r === 0) continue;
-      if (poly && x === droppedSlot(p, r)) add(r, x, 'warn', 'This is where last round\'s slip stitch sits — the round skips it (it joins into the first chain). Leave it empty.');
+      if (poly && x === droppedSlot(p, r)) add(r, x, 'warn', 'This is where last round\'s slip stitch sits — the round skips it (it joins into the first chain). Leave it empty.', 'dropped');
       for (const o of ls) {
         const L = landing(p, r, x, o);
-        if (!L) add(r, x, 'error', poly ? 'This DC has nothing to go into two rounds down — the stitch below it sits on a corner chain space.' : 'Nothing two rows down to work into.');
-        else if (L.off) add(r, x, 'error', 'This slanted DC points off the edge of the chart.');
-        else if (o !== 0 && above(p, L.r, L.x).some(a => get(p, L.r + 1, a) !== SC)) add(r, x, 'warn', `This slanted DC lands on a stitch that is hidden behind a DC from the ${row} below.`);
+        if (!L) add(r, x, 'error', poly ? 'This DC has nothing to go into two rounds down — the stitch below it sits on a corner chain space.' : 'Nothing two rows down to work into.', 'noland');
+        else if (L.off) add(r, x, 'error', 'This slanted DC points off the edge of the chart.', 'offedge');
+        else if (o !== 0 && above(p, L.r, L.x).some(a => get(p, L.r + 1, a) !== SC)) add(r, x, 'warn', `This slanted DC lands on a stitch that is hidden behind a DC from the ${row} below.`, 'hidden');
       }
     }
   }
@@ -367,11 +367,11 @@ export function check(p) {
     for (let k = 0; k < p.poly.n; k++) for (const j of [s - 1, 0]) {
       const x = polyIndex(p, r, k, j);
       if (x === drop) continue;
-      if (get(p, r, x) === SC) add(r, x, 'error', `Round ${r} made no corner chains, so there is nothing here for a SC. Put a DC here — it goes into the corner chain two rounds down.`);
+      if (get(p, r, x) === SC) add(r, x, 'error', `Round ${r} made no corner chains, so there is nothing here for a SC. Put a DC here — it goes into the corner chain two rounds down.`, 'gapsc');
     }
   }
   for (let r = 1; r < p.h; r++) {
-    if (p.rowYarn[r] === p.rowYarn[r - 1]) add(r, -1, 'info', `${poly ? 'Rounds' : 'Rows'} ${r} and ${r + 1} are the same colour, so the pattern can't show between them.`);
+    if (p.rowYarn[r] === p.rowYarn[r - 1]) add(r, -1, 'info', `${poly ? 'Rounds' : 'Rows'} ${r} and ${r + 1} are the same colour, so the pattern can't show between them.`, 'samecolour');
   }
   if (p.link && !poly) {
     // repeats should match when linked; report the first mismatch
@@ -380,7 +380,7 @@ export function check(p) {
       const base = p.cells[r * p.w + (p.w - 1 - (pre + o))];
       for (let k = 1; k < count; k++) {
         if (p.cells[r * p.w + (p.w - 1 - (pre + k * size + o))] !== base) {
-          add(r, p.w - 1 - (pre + k * size + o), 'info', 'The repeats are not all the same here (repeats are linked, but this was drawn before). The written row will list the repeats one by one.');
+          add(r, p.w - 1 - (pre + k * size + o), 'info', 'The repeats are not all the same here (repeats are linked, but this was drawn before). The written row will list the repeats one by one.', 'linkedrep');
           break outer;
         }
       }
@@ -388,6 +388,177 @@ export function check(p) {
   }
   const order = { error: 0, warn: 1, info: 2 };
   out.sort((a, b) => order[a.level] - order[b.level] || a.r - b.r || b.x - a.x);
+  return out;
+}
+
+// ---------------- fixes ----------------
+// What a fix does, in her words; null = no automatic fix.
+const FIXES = {
+  stacked: 'Make it a SC', noland: 'Make it a SC', dropped: 'Make it a SC', row2: 'Make it a SC',
+  offedge: 'Straighten it', hidden: 'Straighten it', gapsc: 'Make it a DC',
+  samecolour: 'Change the colour', linkedrep: 'Copy the first repeat to all',
+};
+// fixed by "Fix everything": the mechanical ones, never a design choice
+const FIX_ALL = new Set(['stacked', 'noland', 'dropped', 'offedge', 'gapsc']);
+export function fixLabel(p, is) {
+  if (is.kind === 'samecolour') { const y = newColour(p, is.r); return y < 0 ? null : `Use colour ${p.yarns[y].letter}`; }
+  if (is.kind === 'offedge' || is.kind === 'hidden') return canStraighten(p, is.r, is.x) ? 'Straighten it' : (is.kind === 'offedge' ? 'Make it a SC' : null);
+  if (is.fixes) return is.fixes[0].label;
+  return FIXES[is.kind] || null;
+}
+const canStraighten = (p, r, x) => { const L = landing(p, r, x, 0), b = below(p, r, x); return !!(L && !L.off && (b < 0 || get(p, r - 1, b) === SC)); };
+function newColour(p, r) {
+  const prev = p.rowYarn[r - 1], next = r + 1 < p.h ? p.rowYarn[r + 1] : -1;
+  if (r >= 2 && p.rowYarn[r - 2] !== prev && p.rowYarn[r - 2] !== next) return p.rowYarn[r - 2];
+  for (let y = 0; y < p.yarns.length; y++) if (y !== prev && y !== next) return y;
+  for (let y = 0; y < p.yarns.length; y++) if (y !== prev) return y;
+  return -1;
+}
+// Clear straight DCs that would now sit right on top of the DC at (r, x).
+function clearAbove(p, r, x) {
+  for (const a of above(p, r, x)) if (legs(get(p, r + 1, a)).includes(0)) p.cells[(r + 1) * p.w + a] = SC;
+}
+// Apply one issue's fix (which = index into is.fixes for design notes).
+export function fixIssue(p, is, which = 0) {
+  const i = is.r * p.w + is.x;
+  switch (is.kind) {
+    case 'stacked': case 'noland': case 'dropped': case 'row2': p.cells[i] = SC; return 1;
+    case 'offedge': case 'hidden':
+      if (canStraighten(p, is.r, is.x)) { p.cells[i] = X; clearAbove(p, is.r, is.x); return 1; }
+      if (is.kind === 'offedge') { p.cells[i] = SC; return 1; }
+      return 0;
+    case 'gapsc': p.cells[i] = X; clearAbove(p, is.r, is.x); return 1;
+    case 'samecolour': { const y = newColour(p, is.r); if (y < 0) return 0; p.rowYarn[is.r] = y; return 1; }
+    case 'linkedrep': {
+      const { pre, size, count } = p.repeat;
+      for (let r = 0; r < p.h; r++) for (let o = 0; o < size; o++) {
+        const v = p.cells[r * p.w + (p.w - 1 - (pre + o))];
+        for (let k = 1; k < count; k++) p.cells[r * p.w + (p.w - 1 - (pre + k * size + o))] = v;
+      }
+      return 1;
+    }
+    default: {
+      const f = is.fixes && is.fixes[which];
+      if (!f) return 0;
+      for (const [r, x, v] of f.set) for (const lx of p.link ? linkedColumns(p, x, r) : [x]) p.cells[r * p.w + lx] = v;
+      return 1;
+    }
+  }
+}
+// Fix every mechanical problem, again and again until none are left.
+export function fixAll(p) {
+  let n = 0;
+  for (let pass = 0; pass < 8; pass++) {
+    const list = check(p).filter(is => FIX_ALL.has(is.kind));
+    if (!list.length) break;
+    let k = 0;
+    for (const is of list) {
+      // the issue may be gone after an earlier fix in this pass
+      if (!check1(p, is)) continue;
+      k += fixIssue(p, is);
+    }
+    if (!k) break;
+    n += k;
+  }
+  return n;
+}
+function check1(p, is) {
+  const v = get(p, is.r, is.x);
+  if (is.kind === 'gapsc') return v === SC;
+  if (v === SC) return false;
+  if (is.kind === 'stacked') { const b = below(p, is.r, is.x); return b >= 0 && get(p, is.r - 1, b) !== SC; }
+  return true;
+}
+export const fixesEverything = is => FIX_ALL.has(is.kind);
+
+// ---------------- design notes ----------------
+// Not mistakes — places where a design is ALMOST even: nearly mirror-
+// symmetric, repeats or sides that nearly match. Usually a slip of the mouse.
+const nearly = (diff, total) => diff > 0 && total >= 4 && diff <= Math.max(2, Math.round(total * 0.12));
+export function designNotes(p) {
+  const out = [], poly = isPoly(p);
+  if (!poly) {
+    const { pre, size, count } = p.repeat;
+    const xs = (k, o) => p.w - 1 - (pre + k * size + o);
+    // repeats that nearly match the first one
+    if (count > 1 && !p.link) {
+      const diff = []; let total = 0;
+      for (let r = 0; r < p.h; r++) for (let o = 0; o < size; o++) {
+        const v = p.cells[r * p.w + xs(0, o)];
+        for (let k = 1; k < count; k++) {
+          const u = p.cells[r * p.w + xs(k, o)];
+          if (v !== SC || u !== SC) total++;
+          if (u !== v) diff.push([r, xs(k, o), v, k]);
+        }
+      }
+      if (nearly(diff.length, total)) for (const [r, x, v, k] of diff) out.push({
+        r, x, level: 'note', kind: 'repdiff',
+        msg: `Repeat ${k + 1} is not the same as the first repeat here.`,
+        fixes: [{ label: 'Copy the first repeat here', set: [[r, x, v]] }],
+      });
+    }
+    // a repeat (or the whole chart) that is nearly mirror-symmetric
+    const L = count > 1 ? size : p.w, at = o => (count > 1 ? xs(0, o) : p.w - 1 - o);
+    const diff = []; let total = 0;
+    for (let r = 0; r < p.h; r++) for (let o = 0; o < Math.floor(L / 2); o++) {
+      const a = p.cells[r * p.w + at(o)], b = p.cells[r * p.w + at(L - 1 - o)];
+      if (a !== SC || b !== SC) total++;
+      if (a !== mirrorSymbol(b)) diff.push([r, o, a, b]);
+    }
+    // when the repeats aren't linked, a fix goes to every repeat that
+    // matches the first one at that place
+    const same = (r, oo, v) => count > 1 && !p.link ? Array.from({ length: count }, (_, k) => xs(k, oo)).filter(x => p.cells[r * p.w + x] === v) : [at(oo)];
+    if (nearly(diff.length, total)) for (const [r, o, a, b] of diff) {
+      const xa = at(o), xb = at(L - 1 - o);
+      out.push({
+        r, x: xb, level: 'note', kind: 'mirrordiff',
+        msg: `Almost mirror-symmetric${count > 1 ? ' inside the repeat' : ''} — this stitch doesn't mirror stitch ${stitchNo(p, xa)}.`,
+        fixes: [
+          { label: `Mirror stitch ${stitchNo(p, xa)} here`, set: same(r, L - 1 - o, b).map(x => [r, x, mirrorSymbol(a)]) },
+          { label: `Mirror this onto stitch ${stitchNo(p, xa)}`, set: same(r, o, a).map(x => [r, x, mirrorSymbol(b)]) },
+        ],
+      });
+    }
+  } else {
+    const n = p.poly.n;
+    // sides that nearly match side 1
+    if (!p.link) {
+      const diff = []; let total = 0;
+      for (let r = 2; r < p.h; r++) for (let j = 0; j < sideLen(p, r); j++) {
+        const v = get(p, r, polyIndex(p, r, 0, j));
+        for (let k = 1; k < n; k++) {
+          const x = polyIndex(p, r, k, j), u = get(p, r, x);
+          if (v !== SC || u !== SC) total++;
+          if (u !== v) diff.push([r, x, v, k]);
+        }
+      }
+      if (nearly(diff.length, total)) for (const [r, x, v, k] of diff) out.push({
+        r, x, level: 'note', kind: 'sidediff',
+        msg: `Side ${k + 1} is not the same as side 1 here.`,
+        fixes: [{ label: 'Copy side 1 here', set: [[r, x, v]] }],
+      });
+    }
+    // each side nearly mirror-symmetric (checked on side 1)
+    const diff = []; let total = 0;
+    for (let r = 2; r < p.h; r++) {
+      const s = sideLen(p, r);
+      for (let j = 0; j < Math.floor(s / 2); j++) {
+        const xa = polyIndex(p, r, 0, j), xb = polyIndex(p, r, 0, s - 1 - j);
+        const a = get(p, r, xa), b = get(p, r, xb);
+        if (a !== SC || b !== SC) total++;
+        if (a !== mirrorSymbol(b)) diff.push([r, xa, xb, a, b, j, s]);
+      }
+    }
+    if (nearly(diff.length, total)) for (const [r, xa, xb, a, b, j, s] of diff) out.push({
+      r, x: xb, level: 'note', kind: 'mirrordiff',
+      msg: `Side 1 is almost mirror-symmetric — this stitch doesn't mirror stitch ${j + 1} of the side.`,
+      fixes: [
+        { label: `Mirror stitch ${j + 1} here`, set: [[r, xb, mirrorSymbol(a)]] },
+        { label: `Mirror this onto stitch ${j + 1}`, set: [[r, xa, mirrorSymbol(b)]] },
+      ],
+    });
+  }
+  out.sort((a, b) => a.r - b.r || b.x - a.x);
   return out;
 }
 
