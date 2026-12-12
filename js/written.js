@@ -1,5 +1,5 @@
 // Lykkja — written instructions, in Tinna's own pattern wording.
-import { SC, X, L1, L2, R1, R2, T2, T3, get, legInfo, isPoly, sideLen, polyIndex, count as roundCount } from './model.js';
+import { SC, X, L1, L2, R1, R2, T2, T3, get, legInfo, landing, below, isPoly, sideLen, polyIndex, polyPos, isGap, noChains, joinKind, startBefore, roundStart, droppedSlot, count as roundCount } from './model.js';
 
 export const WORDING_PRESETS = {
   modern: {
@@ -46,12 +46,13 @@ function token(p, r, x) {
 
 function merge(tokens) {
   const out = [];
-  let run = null, n = 0;
-  const flush = () => { if (run) out.push(`${n} ${run}`); run = null; n = 0; };
+  let run = null, n = 0, note = '';
+  const flush = () => { if (run) out.push(`${n} ${run}${note ? ` (${note})` : ''}`); run = null; n = 0; note = ''; };
   for (const tk of tokens) {
     if (tk.k) {
       if (tk.k === run) n++;
       else { flush(); run = tk.k; n = 1; }
+      if (tk.note && !note) note = tk.note;
     } else { flush(); out.push(tk.t); }
   }
   flush();
@@ -76,7 +77,7 @@ const FIRST_CH = { SC: 1, HDC: 2, DC: 3 };
 function polyBody(p, r) {
   const { n, s1, chains, first } = p.poly;
   const s = sideLen(p, r), CH = `${chains} CH`;
-  const a = Math.max(r === 1 ? 1 : 0, Math.min(p.poly.startBefore, s));
+  const a = startBefore(p, r);
   if (r === 0) {
     const ch = FIRST_CH[first] || 2;
     return `make a magic loop and work the first round into it: CH ${ch} (${ch > 1 ? `these ${ch} CH do` : 'this CH does'} not count as a stitch), ${n * (s1 + 1)} ${first} into the magic loop`;
@@ -91,34 +92,154 @@ function polyBody(p, r) {
     if (rest > 1) parts.push(`${rest - 1} SC`);
     return parts.join(', ');
   }
-  const side = k => Array.from({ length: s }, (_, j) => token(p, r, polyIndex(p, r, k, j)));
-  const s0 = side(0);
-  const firstPart = s0.slice(s - a), lastPart = s0.slice(0, s - a);
-  const groups = [];
-  for (let k = 1; k < n; k++) {
-    const t = side(k), kk = merge(t).join(', ');
-    const g = groups[groups.length - 1];
-    if (g && g.key === kk) g.n++; else groups.push({ key: kk, n: 1 });
+  return roundBody(p, r).text;
+}
+
+// ---- a round with corners: the corner DC pairs, chain-less corners, joins
+const isPairAt = (p, r, k, j) => { // DCs at j and j+1 both into one corner chain, two rounds down
+  const a = polyIndex(p, r, k, j), b = polyIndex(p, r, k, j + 1);
+  if (get(p, r, a) !== X || get(p, r, b) !== X) return false;
+  const La = landing(p, r, a, 0), Lb = landing(p, r, b, 0);
+  return !!(La && Lb && !La.off && La.x === Lb.x && polyPos(p, La.r, La.x).corner);
+};
+function cornerRounds(p) {
+  const pairs = [], gaps = [];
+  for (let r = 2; r < p.h; r++) {
+    const s = sideLen(p, r);
+    if (isPairAt(p, r, 0, s - 2) || isPairAt(p, r, 1, 0)) pairs.push(r);
+    if (noChains(p, r)) gaps.push(r);
   }
-  const parts = [...merge(firstPart), CH];
-  for (const g of groups) {
-    if (g.n > 1) parts.push(`[${g.key ? g.key + ', ' : ''}${CH}] x ${g.n}`);
-    else { if (g.key) parts.push(g.key); parts.push(CH); }
+  return { pairs, gaps };
+}
+function roundBody(p, r) {
+  const { n, chains } = p.poly;
+  const s = sideLen(p, r), L = s + 1, N = n * L;
+  const CR = cornerRounds(p);
+  const pairNo = CR.pairs.indexOf(r), gapNo = CR.gaps.indexOf(r);
+  if (noChains(p, r)) {
+    let plain = true;
+    for (let x = 0; x < N && plain; x++) if (get(p, r, x) !== SC) plain = false;
+    if (plain) return { text: `1 SC into the back loop of each stitch around, also over the corners${gapNo === 0 ? ' (from now on we don\'t work the corner chains in these rounds)' : ' (no corner chains)'}` };
   }
-  parts.push(...merge(lastPart));
-  return parts.join(', ');
+  const tok = new Array(N);            // token for every place of the round, by index
+  const pairOf = new Array(N).fill(0); // 1 = into the first corner chain, 2 = the second
+  for (let k = 0; k < n; k++) {
+    if (isPairAt(p, r, k, s - 2)) { pairOf[polyIndex(p, r, k, s - 2)] = 1; pairOf[polyIndex(p, r, k, s - 1)] = -1; }
+    if (isPairAt(p, r, k + 1, 0)) { pairOf[polyIndex(p, r, k + 1, 0)] = 2; pairOf[polyIndex(p, r, k + 1, 1)] = -1; }
+  }
+  const PAIR = ['', 'the first CH in the corner', 'the second CH in the corner'];
+  let firstPair = true;
+  for (let x = 0; x < N; x++) {
+    const { j, corner } = polyPos(p, r, x);
+    if (corner) tok[x] = isGap(p, r, x) ? null : { t: `${chains} CH`, ch: true };
+    else if (pairOf[x] > 0) tok[x] = { t: '', pair: pairOf[x] };
+    else if (pairOf[x] < 0) tok[x] = null;
+    else tok[x] = token(p, r, x);
+    void j;
+  }
+  // SC runs over a chain-less corner, DC runs that finish a corner
+  const overNote = gapNo === 0 ? "these SC's go over the corner — from now on we don't work the corner chains in these rounds" : 'over the corner';
+  for (let k = 0; k < n; k++) {
+    if (noChains(p, r)) for (const j of [s - 1, 0]) {
+      const x = polyIndex(p, r, j === 0 ? k + 1 : k, j), t = tok[x];
+      if (t && t.k === 'SC') t.note = overNote;
+    }
+    if (pairNo >= 2) {
+      const x = polyIndex(p, r, k + 1, 2), t = tok[x];
+      if (pairOf[polyIndex(p, r, k + 1, 0)] === 2 && t && t.k === 'DC') t.note = 'corner';
+    }
+  }
+  // where each corner's group starts and ends (by index)
+  const group = k => {
+    const c = polyIndex(p, r, k, s);
+    if (pairOf[polyIndex(p, r, k, s - 2)] === 1 || pairOf[polyIndex(p, r, k + 1, 0)] === 2) {
+      let a = pairOf[polyIndex(p, r, k, s - 2)] === 1 ? s - 2 : s;
+      while (a > 0 && a <= s && a - 1 >= 0 && a !== s && get(p, r, polyIndex(p, r, k, a - 1)) === X && !pairOf[polyIndex(p, r, k, a - 1)]) a--;
+      let e = pairOf[polyIndex(p, r, k + 1, 0)] === 2 ? 2 : 0;
+      while (e < s && get(p, r, polyIndex(p, r, k + 1, e)) === X && !pairOf[polyIndex(p, r, k + 1, e)]) e++;
+      return { a: a === s ? c : polyIndex(p, r, k, a), e: polyIndex(p, r, k + 1, e) % N };
+    }
+    if (noChains(p, r)) {
+      let a = s; while (a > 0 && get(p, r, polyIndex(p, r, k, a - 1)) === SC) a--;
+      let e = 0; while (e < s && get(p, r, polyIndex(p, r, k + 1, e)) === SC) e++;
+      return { a: a === s ? c : polyIndex(p, r, k, a), e: polyIndex(p, r, k + 1, e) % N };
+    }
+    return { a: (c + 1) % N, e: (c + 1) % N }; // a plain chain corner ends the unit
+  };
+  const st = roundStart(p, r), drop = droppedSlot(p, r);
+  const off = x => (x - st + N) % N;
+  const groups = Array.from({ length: n }, (_, k) => group(k));
+  const inside = groups.find(g => g.a !== g.e && off(g.a) > off(g.e));
+  const cuts = groups.map(g => off(inside ? g.e : g.a)).sort((a, b) => a - b);
+  const order = Array.from({ length: N }, (_, i) => (st + i) % N).filter(x => x !== drop);
+  const seg = (i0, i1) => order.slice(i0, i1).map(x => tok[x]).filter(Boolean);
+  const lenAdj = i => (drop >= 0 && off(drop) < i ? i - 1 : i);
+  const segs = [];
+  segs.push(seg(0, lenAdj(cuts[0])));
+  for (let i = 0; i < n; i++) segs.push(seg(lenAdj(cuts[i]), i + 1 < n ? lenAdj(cuts[i + 1]) : order.length));
+  const render = toks => {
+    const out = [];
+    for (const t of merge(toks.map(t => t.pair ? { t: `\u0000${t.pair}` } : t))) out.push(t);
+    return out;
+  };
+  const txt = segs.map(sg => render(sg));
+  const parts = [...txt[0]];
+  let i = 1;
+  const key = a => a.join(', ');
+  while (i < n) { // the last unit holds the join: always written out
+    let m = 1;
+    while (i + m < n && key(txt[i + m]) === key(txt[i])) m++;
+    if (m > 1) { parts.push(`[${key(txt[i])}] x ${m}`); i += m; }
+    else { parts.push(...txt[i]); i++; }
+  }
+  parts.push(...txt[n]);
+  let text = parts.filter(Boolean).join(', ');
+  // the corner pairs: explained in full the first time
+  const covered = () => { // stitches of the round below hidden behind one corner group
+    const g = groups[0], set = new Set();
+    for (let x = g.a, guard = 0; x !== g.e && guard < N; x = (x + 1) % N, guard++) {
+      if (get(p, r, x) === SC) continue;
+      const b = below(p, r, x);
+      if (b >= 0 && !isGap(p, r - 1, b)) set.add(b);
+    }
+    let c = 0; for (const b of set) c += polyPos(p, r - 1, b).corner ? chains : 1;
+    return c;
+  };
+  text = text.replace(/\u0000(\d)/g, (m, k) => {
+    if (pairNo === 0 && firstPair) {
+      if (k === '2') firstPair = false;
+      return `2 DC both into the next stitch (${PAIR[k]}, 2 rounds down)`;
+    }
+    return pairNo === 0 ? `2 DC into the next stitch (${PAIR[k]})` : '2 DC into the next ST';
+  });
+  if (pairNo === 0 || pairNo === 1) {
+    const note = pairNo === 0 ? `now skip the ${covered()} stitches in the corner (behind the DC's)` : `take care to skip the ${covered()} stitches in the corner from round ${r} (behind the DC's)`;
+    // after the first corner group: the second pair, and a DC run after it
+    const re = pairNo === 0 ? /2 DC both into the next stitch \(the second CH in the corner, 2 rounds down\)/ : /2 CH, 2 DC into the next ST/;
+    const m = re.exec(text);
+    if (m) {
+      let end = m.index + m[0].length;
+      const dm = text.slice(end).match(/^, \d+ DC(?! into)(?: \([^)]*\))?/);
+      if (dm) end += dm[0].length;
+      text = text.slice(0, end) + `, ${note}` + text.slice(end);
+    }
+  }
+  return { text, st };
 }
 
 function firstKind(p, r) {
   if (!isPoly(p)) return 'stitch';
   if (r === 0) return p.poly.first;
   if (r === 1) return 'SC';
-  const s = sideLen(p, r), a = Math.min(p.poly.startBefore, s);
-  if (a === 0) return 'chain';
-  const t = token(p, r, polyIndex(p, r, 0, s - a));
+  const x = roundStart(p, r);
+  if (polyPos(p, r, x).corner) return 'chain';
+  const s = sideLen(p, r), { side, j } = polyPos(p, r, x);
+  if (isPairAt(p, r, side, j) || (j > 0 && isPairAt(p, r, side, j - 1) && j - 1 === s - 2)) return 'DC';
+  const t = token(p, r, x);
   return t.k || (t.t.includes('FPDC') ? 'FPDC' : 'DC');
 }
 
+const POLY_END_CH = '. Skip the next ST (the SS from the end of last round) and join with a SS in the back loop of the first chain made in this round, using color {next}.';
 export function rowBody(p, r) {
   if (isPoly(p)) return polyBody(p, r);
   const W = p.wording, round = p.mode === 'round';
@@ -226,7 +347,7 @@ export function writtenRows(p) {
       if (W.colorEveryRow || !alt) col = `Color ${L}`;
       if (alt && r < 2) col = `Color ${L}, here and in all ${r === 0 ? 'odd' : 'even'} number ${words}`;
       const lead = col ? `${col}: ` : '';
-      const stitches = poly ? roundCount(p, r) - (r > 0 ? p.poly.n : 0) : p.w + (p.border && !round ? 2 : 0);
+      const stitches = poly ? roundCount(p, r) - (r > 0 ? p.poly.n : 0) - (droppedSlot(p, r) >= 0 ? 1 : 0) : p.w + (p.border && !round ? 2 : 0);
       const count = W.stitchCount ? ` (${stitches} ST)` : '';
       let body = bodies[r];
       const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -234,7 +355,7 @@ export function writtenRows(p) {
         const nextL = r + 1 < p.h ? letter(p, r + 1) : L;
         let end = r === p.h - 1 ? '. Join with a SS in the first stitch of the round. Fasten off and weave in the ends.'
           : r === 0 ? `. Skip the chains and join with a SS using color {next} in the back loop of the first ${p.poly.first} of the round. Pull the magic loop tight.`
-          : W.roundEnd;
+          : joinKind(p, r) === 'ch' ? (W.roundEndCh || POLY_END_CH) : W.roundEnd;
         end = end.replace(/\{next\}/g, nextL).replace(/\{first\}/g, firstKind(p, r));
         if (r === 0) gen = `${word} ${n}. ${lead}${lead ? body : cap(body)}${end}${count}`;
         else {

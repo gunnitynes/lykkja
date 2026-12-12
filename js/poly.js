@@ -1,6 +1,6 @@
 // Lykkja — shapes worked in the round (squares, hexagon stars …):
 // geometry, the chart (her concentric diagram), the fabric and exports.
-import { SC, legs, isFP, fpOverride, count, sideLen, polyPos, polyIndex, landing, below, isChain } from './model.js';
+import { SC, legs, isFP, fpOverride, count, sideLen, polyPos, polyIndex, landing, below, isChain, isGap, roundStart, droppedSlot } from './model.js';
 import { drawSymbol, inkFor } from './chart.js';
 
 // ---------- geometry (in cell units, y up, centre at 0,0) ----------
@@ -93,7 +93,13 @@ export function drawPolyEditor(ctx, p, c, view, o) {
       ctx.strokeStyle = 'rgba(30,28,40,0.22)'; ctx.stroke();
       const [X, Y] = S([cell.cx, cell.cy]);
       const v = p.cells[r * p.w + x];
-      if (cell.corner && r > 0) {
+      if (cell.corner && r > 0 && isGap(p, r, x)) {
+        // no chains made here: the stitches either side go over the corner
+        ctx.save(); path(cell.pts); ctx.clip();
+        ctx.strokeStyle = inkFor(fill); ctx.globalAlpha = 0.25; ctx.lineWidth = Math.max(1, c * 0.06);
+        ctx.beginPath(); for (let t = -c; t < c; t += c * 0.3) { ctx.moveTo(X + t - c, Y + c); ctx.lineTo(X + t + c, Y - c); } ctx.stroke();
+        ctx.restore();
+      } else if (cell.corner && r > 0) {
         if (c >= 12) { ctx.fillStyle = inkFor(fill); ctx.globalAlpha = 0.45; ctx.font = `500 ${Math.round(c * 0.34)}px "Inter", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('ch', X, Y); ctx.globalAlpha = 1; }
       } else if (r === 0 && c >= 10) {
         ctx.fillStyle = inkFor(fill); ctx.font = `500 ${Math.round(c * 0.5)}px "Inter", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -113,9 +119,13 @@ export function drawPolyEditor(ctx, p, c, view, o) {
       if (lv) { path(cell.pts); ctx.strokeStyle = lv === 'error' ? '#e0263e' : '#f08c00'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.lineWidth = 1; }
     });
     // the first stitch of the round (her pink box)
+    const dx = droppedSlot(p, r);
+    if (dx >= 0 && c >= 12) {
+      const cell = rd.cells[dx], [X, Y] = S([cell.cx, cell.cy]);
+      ctx.fillStyle = '#ec2c8c'; ctx.globalAlpha = 0.7; ctx.font = `600 ${Math.round(c * 0.34)}px "Inter", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('ss', X, Y); ctx.globalAlpha = 1;
+    }
     if (r > 0 && c >= 6) {
-      const s = sideLen(p, r), a = Math.min(p.poly.startBefore, s);
-      const fx = a > 0 ? polyIndex(p, r, 0, s - a) : polyIndex(p, r, 0, s);
+      const fx = roundStart(p, r);
       path(rd.cells[fx].pts); ctx.strokeStyle = PINK; ctx.lineWidth = Math.max(1.5, c * 0.1); ctx.stroke(); ctx.lineWidth = 1;
     }
   }
@@ -186,6 +196,7 @@ export function drawPolyFabric(cv, p, { back = false, zoom = 1, tiles = 1 } = {}
       rd.cells.forEach((cell, x) => {
         path(cell.pts);
         ctx.fillStyle = shade(y, -0.35); ctx.fill();
+        if (isGap(p, r, x)) return;
         const [X, Y] = S([cell.cx, cell.cy]);
         ctx.fillStyle = cell.corner && r > 0 ? shade(y, -0.1) : y;
         const rot = back ? cell.ang : -cell.ang;
@@ -266,8 +277,7 @@ export function polySVG(p, { cell = 16, colored = true, look, title = '', symbol
       }
     });
     if (r > 0) {
-      const sl = sideLen(p, r), a = Math.min(p.poly.startBefore, sl);
-      const c = g.rounds[r].cells[a > 0 ? polyIndex(p, r, 0, sl - a) : polyIndex(p, r, 0, sl)];
+      const c = g.rounds[r].cells[roundStart(p, r)];
       s += `<path d="M${c.pts.map(S).join('L')}Z" fill="none" stroke="${PINK}" stroke-width="${(cell * 0.12).toFixed(2)}"/>`;
     }
   }

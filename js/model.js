@@ -96,7 +96,7 @@ export function newProject({ name = 'Untitled pattern', pre = 1, size = 20, coun
     link: true,
     mirror: false,
     shape: 'grid',
-    poly: { n: 4, s1: 3, chains: 2, first: 'HDC', startBefore: 4 },
+    poly: { n: 4, s1: 3, chains: 2, first: 'HDC', startBefore: 4, noCh: {}, join: {} },
   };
   return p;
 }
@@ -107,7 +107,7 @@ export const POLY_END = '. Skip the chain stitch and join with a SS using color 
 export function newPoly({ name = 'Untitled square', n = 4, s1 = 3, rounds = 16, chains = 2, first = 'HDC', startBefore = 4 } = {}) {
   const p = newProject({ name, pre: 0, size: 1, count: 1, rows: rounds, mode: 'round' });
   p.shape = 'poly';
-  p.poly = { n, s1, chains, first, startBefore };
+  p.poly = { n, s1, chains, first, startBefore, noCh: {}, join: {} };
   p.border = false;
   p.wording.roundWord = 'Rnd.';
   p.wording.roundStart = 'CH 1';
@@ -140,8 +140,31 @@ export function polyIndex(p, r, side, j) {
   const n = p.poly.n, L = sideLen(p, r) + 1;
   return (((side % n) + n) % n) * L + j;
 }
-// Is (r,x) a chain space (a corner after round 1)? Nothing can be drawn there.
-export const isChain = (p, r, x) => isPoly(p) && r > 0 && polyPos(p, r, x).corner;
+// Corners after round 1 are chain spaces, or — in a round that makes no
+// corner chains (p.poly.noCh) — a gap. Nothing can be drawn in either.
+export const isCorner = (p, r, x) => isPoly(p) && r > 0 && polyPos(p, r, x).corner;
+export const noChains = (p, r) => !!(p.poly.noCh && p.poly.noCh[r]);
+export const isChain = (p, r, x) => isCorner(p, r, x) && !noChains(p, r);
+export const isGap = (p, r, x) => isCorner(p, r, x) && noChains(p, r);
+export const joinKind = (p, r) => (p.poly.join && p.poly.join[r]) || 'st';
+// Stitches before the corner at which round r starts. A join into the first
+// chain of the round moves the next round's start on by one stitch.
+export function startBefore(p, r) {
+  let a = p.poly.startBefore;
+  for (let q = 1; q < r; q++) if (joinKind(p, q) === 'ch') a++;
+  return Math.max(r === 1 ? 1 : 0, Math.min(a, sideLen(p, r)));
+}
+export function roundStart(p, r) {
+  const s = sideLen(p, r), a = startBefore(p, r);
+  return a > 0 ? polyIndex(p, r, 0, s - a) : polyIndex(p, r, 0, s);
+}
+// With a join into the first chain, the last place of the round is last
+// round's slip stitch: it is skipped.
+export function droppedSlot(p, r) {
+  if (!isPoly(p) || r < 1 || joinKind(p, r) !== 'ch') return -1;
+  const c = count(p, r);
+  return (roundStart(p, r) - 1 + c) % c;
+}
 
 // The stitch this one is worked into, one row/round down (index), or -1.
 export function below(p, r, x) {
@@ -178,7 +201,13 @@ export function landing(p, r, x, o) {
     return tx < 0 || tx >= p.w ? { off: true } : { r: r - 2, x: tx };
   }
   const b1 = below(p, r, x); if (b1 < 0) return null;
-  const b2 = below(p, r - 1, b1); if (b2 < 0) return null;
+  let b2;
+  if (r - 1 > 0 && polyPos(p, r - 1, b1).corner) {
+    // above a corner of the round below: the DC goes into the corner chains
+    // two rounds down ("2 DC both into the next stitch (the first CH …)")
+    b2 = polyIndex(p, r - 2, polyPos(p, r - 1, b1).side, sideLen(p, r - 2));
+  } else b2 = below(p, r - 1, b1);
+  if (b2 < 0 || isGap(p, r - 2, b2)) return null;
   return { r: r - 2, x: o ? beside(p, r - 2, b2, o) : b2 };
 }
 
@@ -323,12 +352,22 @@ export function check(p) {
       }
       if (!poly && r === 1) { add(r, x, 'warn', 'A DC in row 2 has no stitch two rows below it. Fine only if you work a foundation row first.'); continue; }
       if (!poly && r === 0) continue;
+      if (poly && x === droppedSlot(p, r)) add(r, x, 'warn', 'This is where last round\'s slip stitch sits — the round skips it (it joins into the first chain). Leave it empty.');
       for (const o of ls) {
         const L = landing(p, r, x, o);
         if (!L) add(r, x, 'error', poly ? 'This DC has nothing to go into two rounds down — the stitch below it sits on a corner chain space.' : 'Nothing two rows down to work into.');
         else if (L.off) add(r, x, 'error', 'This slanted DC points off the edge of the chart.');
         else if (o !== 0 && above(p, L.r, L.x).some(a => get(p, L.r + 1, a) !== SC)) add(r, x, 'warn', `This slanted DC lands on a stitch that is hidden behind a DC from the ${row} below.`);
       }
+    }
+  }
+  if (poly) for (let r = 2; r < p.h; r++) {
+    if (!noChains(p, r - 1)) continue;
+    const s = sideLen(p, r), drop = droppedSlot(p, r);
+    for (let k = 0; k < p.poly.n; k++) for (const j of [s - 1, 0]) {
+      const x = polyIndex(p, r, k, j);
+      if (x === drop) continue;
+      if (get(p, r, x) === SC) add(r, x, 'error', `Round ${r} made no corner chains, so there is nothing here for a SC. Put a DC here — it goes into the corner chain two rounds down.`);
     }
   }
   for (let r = 1; r < p.h; r++) {
@@ -389,6 +428,21 @@ export function relayoutPoly(p, { n, s1, rounds }) {
   p.fpOv = {};
   for (const k of Object.keys(p.notes)) if (+k >= rounds) delete p.notes[k];
   for (const k of Object.keys(p.overrides)) if (+k >= rounds) delete p.overrides[k];
+  for (const m of [p.poly.noCh || {}, p.poly.join || {}]) for (const k of Object.keys(m)) if (+k >= rounds) delete m[k];
+}
+
+// "Hide the corners" from round index r0 on (her Sirius Square, round 13):
+// the rounds r0, r0+2, … work 2 DC + 2 CH + 2 DC into the corner chains two
+// rounds down, and the rounds between make no corner chains. The last round
+// keeps its chains.
+export function hideCorners(p, r0) {
+  p.poly.noCh = {};
+  if (r0 == null || r0 < 2) return;
+  for (let r = r0; r < p.h - 1; r += 2) {
+    const s = sideLen(p, r);
+    for (let k = 0; k < p.poly.n; k++) for (const j of [s - 2, s - 1, 0, 1]) p.cells[r * p.w + polyIndex(p, r, k, j)] = X;
+    if (r + 1 < p.h - 1) p.poly.noCh[r + 1] = 1;
+  }
 }
 
 // ---------- structure changes ----------
@@ -487,6 +541,7 @@ export function stats(p) {
     const c = count(p, r);
     for (let x = 0; x < c; x++) {
       const v = p.cells[r * p.w + x];
+      if (isGap(p, r, x)) continue;
       if (isChain(p, r, x)) y.sc += p.poly.chains * 0.6;
       else if (v === SC) y.sc++; else y.dc += Math.max(1, legs(v).length);
     }
@@ -511,6 +566,7 @@ export function fromJSON(o) {
   p.yarnCalc = { ...newProject().yarnCalc, ...(o.yarnCalc || {}) };
   p.print = { cols: 60, rows: 60, title: '', ...(o.print || {}) };
   p.poly = { ...newProject().poly, ...(o.poly || {}) };
+  p.poly.noCh = { ...(p.poly.noCh || {}) }; p.poly.join = { ...(p.poly.join || {}) };
   p.shape = o.shape || 'grid';
   p.notes = o.notes || {};
   p.overrides = o.overrides || {};
@@ -537,7 +593,7 @@ export function solveLook(p, look) {
       const t = look[r * p.w + x];
       if (t === p.rowYarn[r] || t !== p.rowYarn[r + 1]) continue;
       for (const a of above(p, r, x)) {
-        if (isChain(p, r + 1, a) || (isPoly(p) && r + 1 < 2)) continue;
+        if (isCorner(p, r + 1, a) || (isPoly(p) && r + 1 < 2)) continue;
         if (landing(p, r + 1, a, 0) || !isPoly(p)) { p.cells[(r + 1) * p.w + a] = X; break; }
       }
     }
@@ -553,7 +609,7 @@ export function paintRole(p, r, x, b) {
   const ab = above(p, r, x);
   if (r % 2 === b) { for (const a of ab) if (get(p, r + 1, a) !== SC) setCell(p, r + 1, a, SC); return; }
   if (!ab.length || ab.some(a => get(p, r + 1, a) !== SC)) return;
-  const a = ab.find(a => !isPoly(p) || (!isChain(p, r + 1, a) && landing(p, r + 1, a, 0)));
+  const a = ab.find(a => !isPoly(p) || (!isCorner(p, r + 1, a) && landing(p, r + 1, a, 0)));
   if (a === undefined) return;
   if (legs(get(p, r, x)).includes(0)) setCell(p, r, x, SC);
   for (const t of above(p, r + 1, a)) if (legs(get(p, r + 2, t)).includes(0)) setCell(p, r + 2, t, SC);

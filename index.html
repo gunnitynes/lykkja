@@ -166,6 +166,12 @@
           <label class="span2">The round starts <input type="number" id="qStart" min="0" max="20"> stitches before the corner
           </label>
         </div>
+        <h3>Hidden corners</h3>
+        <div class="grid2">
+          <label>From round <input type="number" id="qHideFrom" min="3" placeholder="e.g. 13"></label>
+          <label>&nbsp;<button id="qHide" class="sm">Hide the corners</button></label>
+        </div>
+        <p class="hint">Like Sirius Square from round 13: that round and every other one after it works “2 DC into the next ST, 2 CH, 2 DC into the next ST” into the corner chains two rounds down, and the rounds between make no corner chains — so the other colour never shows in the corners. The corner DCs are drawn for you. Empty the box to go back. Right-click a round for its corners and its join.</p>
         <p class="hint">The pink box on the chart is the first stitch of each round — where you join with the new colour. Sirius Square starts 4 stitches before the corner (“1 DC, 3 SC, 2 CH …”). Your drawing is kept when you add rounds.</p>
       </div>
       <div id="flatForm">
@@ -331,7 +337,7 @@
       <h3>Written rows</h3>
       <p>The <b>Written</b> tab writes every row in your own wording: “Row 5. Color A: work border stitch at the beginning of row, 1 DC, [9 DC, 1 SC, 10 DC] x repeats as needed…”. It spots repeated rows, and DCs that need to be front post. Double-click a row to change the text yourself; you'll be told if the chart changes after that. Add a note under any row.</p>
       <h3>Squares &amp; stars</h3>
-      <p>Choose <b>New → Square</b> or <b>Hexagon / star</b>. The chart is drawn like your diagrams: every round is one ring, round 1 (T) goes into the magic loop, each corner box is the chain space, and the pink box is the first stitch of the round, where you join. Draw on one side and every side follows (turn off <b>Repeats</b> to draw one side alone). The written rounds come out as “Rnd. 4. CH 1, 1 DC, 3 SC, 2 CH, [3 SC, 1 DC, 1 SC, 1 DC, 3 SC, 2 CH] x 3, …”. Change sides, rounds and where the round starts in the <b>Pattern</b> tab.</p>
+      <p>Choose <b>New → Square</b> or <b>Hexagon / star</b>. The chart is drawn like your diagrams: every round is one ring, round 1 (T) goes into the magic loop, each corner box is the chain space, and the pink box is the first stitch of the round, where you join. Draw on one side and every side follows (turn off <b>Repeats</b> to draw one side alone). The written rounds come out as “Rnd. 4. CH 1, 1 DC, 3 SC, 2 CH, [3 SC, 1 DC, 1 SC, 1 DC, 3 SC, 2 CH] x 3, …”. Change sides, rounds and where the round starts in the <b>Pattern</b> tab. <b>Hide the corners</b> there makes Sirius-style corners (2 DC into the next ST, 2 CH, 2 DC into the next ST, and no corner chains in the rounds between). Right-click a round to choose its corners and how it joins.</p>
       <h3>Rows</h3>
       <p>Right-click a row number to insert, duplicate or delete rows. Click the colour letter to change the yarn for that row.</p>
       <h3>Keys</h3>

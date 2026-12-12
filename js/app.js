@@ -463,7 +463,18 @@ function openYarnMenu(r, x, y) {
   showMenu(`<div class="lbl">Colour of row ${r + 1}</div>${yarnChips(r)}`, x, y);
 }
 function openRowMenu(r, x, y) {
-  if (M.isPoly(S.p)) { showMenu(`<div class="lbl">Round ${r + 1}</div><button data-m="setrow">Show round ${r + 1} in the written pattern</button><hr><div class="lbl">Colour of round ${r + 1}</div>${yarnChips(r)}`, x, y); menu.dataset.row = r; return; }
+  if (M.isPoly(S.p)) {
+    const p = S.p, noCh = M.noChains(p, r), ch = M.joinKind(p, r) === 'ch';
+    showMenu(`<div class="lbl">Round ${r + 1}</div><button data-m="setrow">Show round ${r + 1} in the written pattern</button>
+      ${r > 0 ? `<hr><div class="lbl">Corners</div>
+      <button data-m="chains">${noCh ? '' : '✓ '}Make ${p.poly.chains} CH in each corner</button>
+      <button data-m="nochains">${noCh ? '✓ ' : ''}No corner chains — SC over the corner</button>
+      <hr><div class="lbl">Join at the end of the round</div>
+      <button data-m="joinst">${ch ? '' : '✓ '}Into the first stitch (skip the chain)</button>
+      <button data-m="joinch">${ch ? '✓ ' : ''}Into the first chain (skip last round's SS) — the next round starts one stitch on</button>` : ''}
+      <hr><div class="lbl">Colour of round ${r + 1}</div>${yarnChips(r)}`, x, y);
+    menu.dataset.row = r; return;
+  }
   const pair = r - (r % 2);
   const sel = S.sel && S.sel.r1 > S.sel.r0 ? S.sel : null;
   showMenu(`<div class="lbl">Row ${r + 1}</div>
@@ -488,6 +499,8 @@ menu.addEventListener('click', e => {
   }
   const r = +menu.dataset.row, pair = r - (r % 2), sel = S.sel;
   if (b.dataset.m === 'setrow') { closeMenu(); setRow(r, true); return; }
+  const pm = { chains: q => { delete q.noCh[r]; }, nochains: q => { q.noCh[r] = 1; }, joinst: q => { delete q.join[r]; }, joinch: q => { q.join[r] = 'ch'; } }[b.dataset.m];
+  if (pm) { act(() => pm(p.poly), true); closeMenu(); return; }
   act(() => {
     switch (b.dataset.m) {
       case 'above': M.insertRows(p, r + 1, 2); break;
@@ -813,6 +826,8 @@ function fillPatternForm() {
     const q = p.poly;
     $('#qSides').value = q.n; $('#qS1').value = q.s1; $('#qRounds').value = p.h;
     $('#qFirst').value = q.first; $('#qChains').value = q.chains; $('#qStart').value = q.startBefore;
+    const nc = Object.keys(q.noCh || {}).map(Number).sort((a, b) => a - b);
+    $('#qHideFrom').value = nc.length ? nc[0] : '';
   }
   $('#pBorder').checked = !!p.border;
   $('#pBorder').disabled = p.mode === 'round';
@@ -852,6 +867,12 @@ $('#qApply').onclick = () => {
 };
 $('#qFirst').addEventListener('change', e => act(() => { S.p.poly.first = e.target.value; }));
 $('#qChains').addEventListener('change', e => act(() => { S.p.poly.chains = clamp(+e.target.value || 2, 1, 4); }));
+$('#qHide').onclick = () => {
+  const n = Math.round(+$('#qHideFrom').value || 0);
+  if (n && (n < 3 || n >= S.p.h)) { toast(`Choose a round from 3 to ${S.p.h - 1}`); return; }
+  act(() => M.hideCorners(S.p, n ? n - 1 : null), true);
+  toast(n ? `From round ${n}: corner DCs in every other round, no corner chains in the rounds between` : 'Corners back to 2 CH in every round');
+};
 $('#qStart').addEventListener('change', e => act(() => { S.p.poly.startBefore = clamp(+e.target.value || 0, 0, 20); }));
 $('#projName').addEventListener('change', e => act(() => { S.p.name = e.target.value.trim() || 'Untitled pattern'; }));
 $('#pDesigner').addEventListener('change', e => act(() => { S.p.designer = e.target.value; }));
