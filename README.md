@@ -5,6 +5,7 @@ Design overlay-mosaic crochet charts, see the fabric, and get the written rows �
 **Open it:** https://gunnitynes.github.io/lykkja/
 
 - **Chart** — click to place X (DC), slanted DCs (/ // \ \\), DC 2tog (Ʌ) and 3tog (Ѧ). Repeats are drawn all at once; mirror draws the other half.
+- **Squares and stars in the round** — every round a ring, corners as chain spaces, the pink first-stitch box, and the written rounds (“Rnd. 4. CH 1, 1 DC, 3 SC, 2 CH, [3 SC, 1 DC, 1 SC, 1 DC, 3 SC, 2 CH] x 3, …”). Any number of sides.
 - **Paint the look** — paint the colours you want to see and the DCs are placed for you, always crochetable.
 - **Picture → chart** — turn a drawing, letter or logo into a real chart.
 - **Preview** — the fabric front (mosaic) and back (stripes), any number of repeats.

@@ -1,3 +1,5 @@
+import { polySVG } from './poly.js';
+import { isPoly } from './model.js';
 // Lykkja — export: vector charts, chart pages, PDF (print), PNG, text.
 import { SC, X, L1, L2, R1, R2, T2, T3, lookGrid, toJSON, SYMBOLS } from './model.js';
 import { inkFor } from './chart.js';
@@ -6,7 +8,7 @@ import { writtenRows, summary, toPlainText, rowHTML } from './written.js';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const FONT = 'Calibri, Carlito, "Segoe UI", Arial, sans-serif';
 
-function symbolSVG(v, px, py, c, ink) {
+export function symbolSVG(v, px, py, c, ink) {
   const sw = (c * 0.085).toFixed(2);
   const P = (fx, fy) => `${(px + fx * c).toFixed(2)},${(py + fy * c).toFixed(2)}`;
   const line = (a, b) => `<path d="M${P(...a)}L${P(...b)}" stroke="${ink}" stroke-width="${sw}" stroke-linecap="round" fill="none"/>`;
@@ -31,6 +33,7 @@ function arrowSVG(px, py, c, ink, dir) {
 
 // A chart (or a piece of one) as SVG, in Tinna's chart layout.
 export function chartSVG(p, o = {}) {
+  if (isPoly(p)) return polySVG(p, { cell: o.cell || 16, colored: o.colored !== false, look: o.look || lookGrid(p), title: o.title || '', symbolSVG });
   const c = o.cell || 20;
   const x0 = o.x0 ?? 0, x1 = o.x1 ?? p.w - 1, r0 = o.r0 ?? 0, r1 = o.r1 ?? p.h - 1;
   const colored = o.colored !== false;
@@ -97,6 +100,7 @@ export function chartSVG(p, o = {}) {
 
 // Split into pages: columns from the right (stitch 1 first), rows from the bottom.
 export function chartPages(p, maxCols, maxRows) {
+  if (isPoly(p)) return [{ label: 'CHART 1' }];
   const pages = [];
   const colChunks = [];
   for (let s = 0; s < p.w; s += maxCols) {
@@ -117,14 +121,16 @@ export function chartPages(p, maxCols, maxRows) {
 export function keySVG(p) {
   const used = new Set(p.cells);
   const c = 26;
-  const items = [{ v: SC, name: 'SC into the back loop of next ST' }, ...SYMBOLS.filter(s => used.has(s.v)).map(s => ({ v: s.v, name: s.name.replace('DC (or FPDC)', 'DC (or FPDC around a DC two rows down)') }))];
-  if (p.border && p.mode !== 'round') items.push({ arrow: 1, name: 'border stitch at the end of row' }, { arrow: -1, name: 'border stitch at the beginning of row' });
+  const items = [{ v: SC, name: 'SC into the back loop of next ST' }, ...SYMBOLS.filter(s => used.has(s.v)).map(s => ({ v: s.v, name: s.name.replace('DC (or FPDC)', `DC (or FPDC around a DC two ${isPoly(p) ? 'rounds' : 'rows'} down)`) }))];
+  if (isPoly(p)) items.push({ txt: p.poly.first === 'HDC' ? 'T' : p.poly.first === 'DC' ? 'X' : '', name: `${p.poly.first} — round 1, into the magic loop` }, { txt: 'ch', name: `${p.poly.chains} CH in the corner. Next round, work into each chain like a stitch (back loop)` }, { pink: 1, name: 'first stitch of the round — join here with the next colour' });
+  if (p.border && p.mode !== 'round' && !isPoly(p)) items.push({ arrow: 1, name: 'border stitch at the end of row' }, { arrow: -1, name: 'border stitch at the beginning of row' });
   const H = items.length * (c + 10) + 10, W = 520;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
   items.forEach((it, i) => {
     const y = 6 + i * (c + 10);
-    s += `<rect x="1" y="${y}" width="${c}" height="${c}" fill="#fff" stroke="#222" stroke-width="1"/>`;
-    s += it.arrow ? arrowSVG(1, y, c, '#111', it.arrow) : symbolSVG(it.v, 1, y, c, '#111');
+    s += `<rect x="1" y="${y}" width="${c}" height="${c}" fill="#fff" stroke="${it.pink ? '#ec2c8c' : '#222'}" stroke-width="${it.pink ? 3 : 1}"/>`;
+    if (it.txt != null) s += `<text x="${1 + c / 2}" y="${y + c * 0.68}" text-anchor="middle" font-family='${FONT}' font-size="${it.txt === 'ch' ? 12 : 15}" fill="#555">${it.txt}</text>`;
+    else if (!it.pink) s += it.arrow ? arrowSVG(1, y, c, '#111', it.arrow) : symbolSVG(it.v, 1, y, c, '#111');
     s += `<text x="${c + 14}" y="${y + c * 0.68}" font-family='${FONT}' font-size="15" fill="#111">= ${esc(it.name)}</text>`;
   });
   return s + '</svg>';
@@ -209,11 +215,11 @@ export function printPattern(p, o) {
   const parts = [];
   if (o.key) {
     parts.push(`<section class="pg"><h2>Symbols for the chart</h2>${keySVG(p)}
-      <p class="small">If the box is empty you work a SC there; if there is a symbol you work a DC there. Each row is worked with one colour — the colour in the first column.</p></section>`);
+      <p class="small">If the box is empty you work a SC there; if there is a symbol you work a DC there. ${isPoly(p) ? 'Each round is one ring of boxes, worked with one colour, counter-clockwise from the pink box. The thick lines mark the middle of each side.' : 'Each row is worked with one colour — the colour in the first column.'}</p></section>`);
   }
   if (o.charts) {
     for (const pg of chartPages(p, o.cols, o.rows)) {
-      const { svg, W, H } = chartSVG(p, { ...pg, look, cell: 20, colored: o.colored, title: `${pg.label} – ${name.toUpperCase()}` });
+      const { svg, W, H } = chartSVG(p, { ...pg, look, cell: isPoly(p) ? 18 : 20, colored: o.colored, title: `${pg.label} – ${name.toUpperCase()}` });
       parts.push(`<section class="pg chart ${W > H * 1.15 ? 'land' : ''}">${svg}</section>`);
     }
   }

@@ -1,6 +1,14 @@
 // Lykkja — the pattern model.
 // A chart is a grid of stitches. Row 0 is row 1 (bottom). Column x is the
 // visual column (0 = left). Work goes right to left, so stitch 1 is x = w-1.
+//
+// Shapes in the round (p.shape === 'poly': squares, hexagon stars …) use the
+// same storage: row r is round r+1, and x is the stitch's place in the round
+// in WORKING order: side 0 (j = 0 … s-1), then the corner after side 0, side
+// 1, … Each side grows by 2 stitches per round; every corner is a chain space
+// (round 1's corners are real stitches). Everything that needs "the stitch
+// below" goes through below() / above() / landing(), so the mosaic rules are
+// the same for rows and for rounds.
 
 export const SC = 0, X = 1, L1 = 2, L2 = 3, R1 = 4, R2 = 5, T2 = 6, T3 = 7;
 
@@ -87,7 +95,26 @@ export function newProject({ name = 'Untitled pattern', pre = 1, size = 20, coun
     print: { cols: 60, rows: 60, title: '' },
     link: true,
     mirror: false,
+    shape: 'grid',
+    poly: { n: 4, s1: 3, chains: 2, first: 'HDC', startBefore: 4 },
   };
+  return p;
+}
+
+export const POLY_END = '. Skip the chain stitch and join with a SS using color {next} in the back loop of the first {first} of the round.';
+
+// A square / hexagon / any polygon worked from the centre.
+export function newPoly({ name = 'Untitled square', n = 4, s1 = 3, rounds = 16, chains = 2, first = 'HDC', startBefore = 4 } = {}) {
+  const p = newProject({ name, pre: 0, size: 1, count: 1, rows: rounds, mode: 'round' });
+  p.shape = 'poly';
+  p.poly = { n, s1, chains, first, startBefore };
+  p.border = false;
+  p.wording.roundWord = 'Rnd.';
+  p.wording.roundStart = 'CH 1';
+  p.wording.roundEnd = POLY_END;
+  p.wording.colorEveryRow = false;
+  p.w = maxCount(p);
+  p.cells = new Uint8Array(p.w * p.h);
   return p;
 }
 
@@ -97,7 +124,63 @@ export function nextYarnColour(p) {
 
 // ---------- cell access ----------
 export const idx = (p, r, x) => r * p.w + x;
-export const get = (p, r, x) => (r < 0 || r >= p.h || x < 0 || x >= p.w) ? SC : p.cells[r * p.w + x];
+export const isPoly = p => p.shape === 'poly';
+export const sideLen = (p, r) => p.poly.s1 + 2 * r;            // stitches on one side of round r+1
+export const count = (p, r) => isPoly(p) ? p.poly.n * (sideLen(p, r) + 1) : p.w;
+export const maxCount = p => isPoly(p) ? p.poly.n * (sideLen(p, p.h - 1) + 1) : p.w;
+export const get = (p, r, x) => (r < 0 || r >= p.h || x < 0 || x >= count(p, r)) ? SC : p.cells[r * p.w + x];
+
+// ---- polygon positions
+export function polyPos(p, r, x) {
+  const L = sideLen(p, r) + 1;
+  const j = x % L;
+  return { side: Math.floor(x / L), j, corner: j === L - 1 };
+}
+export function polyIndex(p, r, side, j) {
+  const n = p.poly.n, L = sideLen(p, r) + 1;
+  return (((side % n) + n) % n) * L + j;
+}
+// Is (r,x) a chain space (a corner after round 1)? Nothing can be drawn there.
+export const isChain = (p, r, x) => isPoly(p) && r > 0 && polyPos(p, r, x).corner;
+
+// The stitch this one is worked into, one row/round down (index), or -1.
+export function below(p, r, x) {
+  if (r <= 0) return -1;
+  if (!isPoly(p)) return x;
+  const { side, j, corner } = polyPos(p, r, x);
+  if (corner) return -1;                       // new chains
+  const s0 = sideLen(p, r - 1), jj = j - 1;
+  if (jj < 0) return polyIndex(p, r - 1, side - 1, s0); // corner before this side
+  if (jj >= s0) return polyIndex(p, r - 1, side, s0);   // corner after
+  return polyIndex(p, r - 1, side, jj);
+}
+// The stitches worked into (r,x) in the row/round above.
+export function above(p, r, x) {
+  if (r + 1 >= p.h) return [];
+  if (!isPoly(p)) return [x];
+  const { side, j, corner } = polyPos(p, r, x);
+  const s1 = sideLen(p, r + 1);
+  if (corner) return [polyIndex(p, r + 1, side, s1 - 1), polyIndex(p, r + 1, side + 1, 0)];
+  return [polyIndex(p, r + 1, side, j + 1)];
+}
+// Neighbour in the same row/round, d visual steps (d = -1 is left).
+export function beside(p, r, x, d) {
+  if (!isPoly(p)) return x + d;
+  const c = count(p, r);
+  return (((x - d) % c) + c) % c;
+}
+// Where a leg with visual offset o lands, two rows/rounds down.
+// null = nothing to work into; {off:true} = off the edge of a flat chart.
+export function landing(p, r, x, o) {
+  if (r < 2) return null;
+  if (!isPoly(p)) {
+    const tx = x + o;
+    return tx < 0 || tx >= p.w ? { off: true } : { r: r - 2, x: tx };
+  }
+  const b1 = below(p, r, x); if (b1 < 0) return null;
+  const b2 = below(p, r - 1, b1); if (b2 < 0) return null;
+  return { r: r - 2, x: o ? beside(p, r - 2, b2, o) : b2 };
+}
 
 // stitch number in working order (1-based) for a visual column
 export const stitchNo = (p, x) => p.w - x;
@@ -118,7 +201,12 @@ export function region(p, x) {
 }
 
 // All visual columns linked to column x (same place in every repeat).
-export function linkedColumns(p, x) {
+export function linkedColumns(p, x, r = 0) {
+  if (isPoly(p)) {
+    if (!p.link) return [x];
+    const { j } = polyPos(p, r, x);
+    return Array.from({ length: p.poly.n }, (_, side) => polyIndex(p, r, side, j));
+  }
   const reg = region(p, x);
   if (!p.link || reg.zone !== 'rep') return [x];
   const out = [];
@@ -130,7 +218,11 @@ export function linkedColumns(p, x) {
 }
 
 // Mirror column: across the middle of the repeat (if in one) or the chart.
-export function mirrorColumn(p, x) {
+export function mirrorColumn(p, x, r = 0) {
+  if (isPoly(p)) {
+    const { side, j, corner } = polyPos(p, r, x), s0 = sideLen(p, r);
+    return corner ? polyIndex(p, r, side - 1, s0) : polyIndex(p, r, side, s0 - 1 - j);
+  }
   const reg = region(p, x);
   if (reg.zone === 'rep') {
     const s = p.repeat.pre + reg.k * p.repeat.size + (p.repeat.size - 1 - reg.o);
@@ -141,46 +233,40 @@ export function mirrorColumn(p, x) {
 
 // Set a cell, following repeat links and mirror. Returns nothing.
 export function setCell(p, r, x, v) {
-  if (r < 0 || r >= p.h || x < 0 || x >= p.w) return;
+  if (r < 0 || r >= p.h || x < 0 || x >= count(p, r)) return;
+  if (v !== SC && isPoly(p) && (r < 2 || polyPos(p, r, x).corner)) return; // chains and the first rounds hold no DCs
   const targets = [[x, v]];
   if (p.mirror) {
-    const mx = mirrorColumn(p, x);
+    const mx = mirrorColumn(p, x, r);
     if (mx !== x) targets.push([mx, mirrorSymbol(v)]);
   }
   for (const [tx, tv] of targets) {
-    for (const lx of linkedColumns(p, tx)) p.cells[r * p.w + lx] = tv;
+    for (const lx of linkedColumns(p, tx, r)) p.cells[r * p.w + lx] = tv;
   }
 }
 
 // ---------- appearance ----------
 // The yarn you see at (r, x): the row's own yarn, unless a DC from the row
 // above passes down over it.
-export function lookYarn(p, r, x) {
-  if (r + 1 < p.h && p.cells[(r + 1) * p.w + x] !== SC) return p.rowYarn[r + 1];
-  return p.rowYarn[r];
-}
-
 export function lookGrid(p) {
   const g = new Uint8Array(p.w * p.h);
-  for (let r = 0; r < p.h; r++) for (let x = 0; x < p.w; x++) g[r * p.w + x] = lookYarn(p, r, x);
+  for (let r = 0; r < p.h; r++) {
+    const c = count(p, r), y = p.rowYarn[r];
+    for (let x = 0; x < c; x++) g[r * p.w + x] = y;
+  }
+  for (let r = 1; r < p.h; r++) {
+    const c = count(p, r), y = p.rowYarn[r];
+    for (let x = 0; x < c; x++) {
+      if (p.cells[r * p.w + x] === SC) continue;
+      const b = below(p, r, x);
+      if (b >= 0) g[(r - 1) * p.w + b] = y;
+    }
+  }
   return g;
 }
-
-// Paint the look: make (r,x) show yarn y if the mosaic rules allow it.
-// Returns false if impossible (the yarn is neither this row's nor the next).
-export function paintLook(p, r, x, y) {
-  const own = p.rowYarn[r];
-  const above = r + 1 < p.h ? p.rowYarn[r + 1] : -1;
-  const cur = get(p, r + 1, x);
-  if (y === own) {
-    if (r + 1 < p.h && cur !== SC) setCell(p, r + 1, x, SC);
-    return true;
-  }
-  if (y === above) {
-    if (cur === SC) setCell(p, r + 1, x, X);
-    return true;
-  }
-  return false;
+export function lookYarn(p, r, x) {
+  for (const a of above(p, r, x)) if (get(p, r + 1, a) !== SC) return p.rowYarn[r + 1];
+  return p.rowYarn[r];
 }
 
 // Is each leg of the stitch at (r,x) worked as a front post DC?
@@ -193,18 +279,18 @@ export function fpOverride(p, r, x) {
 }
 
 export function isFP(p, r, x, o) {
-  if (r < 2) return false;
-  const tx = x + o;
-  if (get(p, r - 2, tx) === SC) return false;
+  const L = landing(p, r, x, o);
+  if (!L || L.off) return false;
+  if (get(p, L.r, L.x) === SC) return false;
   const ov = fpOverride(p, r, x);
   if (ov !== undefined) return !!ov;
   if (p.fpdc === 'never') return false;
   if (o !== 0 || p.fpdc === 'always') return true;
-  return get(p, r - 2, tx - 1) === SC && get(p, r - 2, tx + 1) === SC;
+  return get(p, L.r, beside(p, L.r, L.x, -1)) === SC && get(p, L.r, beside(p, L.r, L.x, 1)) === SC;
 }
 
 export function legInfo(p, r, x) {
-  return legs(get(p, r, x)).map(o => ({ o, tx: x + o, fp: isFP(p, r, x, o) }));
+  return legs(get(p, r, x)).map(o => { const L = landing(p, r, x, o); return { o, tx: L && !L.off ? L.x : x + o, fp: isFP(p, r, x, o) }; });
 }
 
 // Cycle the FPDC choice of a stitch: automatic → FPDC → DC → automatic.
@@ -213,7 +299,7 @@ export function cycleFP(p, r, x) {
   if (!p.fpOv) p.fpOv = {};
   const cur = fpOverride(p, r, x);
   const next = cur === undefined ? 1 : cur === 1 ? 0 : undefined;
-  for (const lx of linkedColumns(p, x)) {
+  for (const lx of linkedColumns(p, x, r)) {
     const row = p.fpOv[r] || (p.fpOv[r] = {});
     if (next === undefined) delete row[lx]; else row[lx] = next;
     if (!Object.keys(row).length) delete p.fpOv[r];
@@ -224,25 +310,31 @@ export function cycleFP(p, r, x) {
 export function check(p) {
   const out = [];
   const add = (r, x, level, msg) => out.push({ r, x, level, msg });
+  const poly = isPoly(p), row = poly ? 'round' : 'row';
   for (let r = 0; r < p.h; r++) {
-    for (let x = 0; x < p.w; x++) {
+    const c = count(p, r);
+    for (let x = 0; x < c; x++) {
       const v = p.cells[r * p.w + x];
       if (v === SC) continue;
-      if (r + 1 < p.h && legs(p.cells[(r + 1) * p.w + x]).includes(0)) {
-        add(r + 1, x, 'error', 'A DC sits straight on top of another DC. It can\'t reach the stitch two rows down — that stitch is behind the DC below. Slant it, or move one of them.');
+      const ls = legs(v);
+      if (ls.includes(0)) {
+        const b = below(p, r, x);
+        if (b >= 0 && get(p, r - 1, b) !== SC) add(r, x, 'error', `A DC sits straight on top of another DC. It can't reach the stitch two ${row}s down — that stitch is behind the DC below. Slant it, or move one of them.`);
       }
-      if (r === 1) add(r, x, 'warn', 'A DC in row 2 has no stitch two rows below it. Fine only if you work a foundation row first.');
-      for (const o of legs(v)) {
-        const tx = x + o;
-        if (tx < 0 || tx >= p.w) add(r, x, 'error', 'This slanted DC points off the edge of the chart.');
-        else if (o !== 0 && r >= 1 && get(p, r - 1, tx) !== SC) add(r, x, 'warn', 'This slanted DC lands on a stitch that is hidden behind a DC from the row below.');
+      if (!poly && r === 1) { add(r, x, 'warn', 'A DC in row 2 has no stitch two rows below it. Fine only if you work a foundation row first.'); continue; }
+      if (!poly && r === 0) continue;
+      for (const o of ls) {
+        const L = landing(p, r, x, o);
+        if (!L) add(r, x, 'error', poly ? 'This DC has nothing to go into two rounds down — the stitch below it sits on a corner chain space.' : 'Nothing two rows down to work into.');
+        else if (L.off) add(r, x, 'error', 'This slanted DC points off the edge of the chart.');
+        else if (o !== 0 && above(p, L.r, L.x).some(a => get(p, L.r + 1, a) !== SC)) add(r, x, 'warn', `This slanted DC lands on a stitch that is hidden behind a DC from the ${row} below.`);
       }
     }
   }
   for (let r = 1; r < p.h; r++) {
-    if (p.rowYarn[r] === p.rowYarn[r - 1]) add(r, -1, 'info', `Rows ${r} and ${r + 1} are the same colour, so the pattern can't show between them.`);
+    if (p.rowYarn[r] === p.rowYarn[r - 1]) add(r, -1, 'info', `${poly ? 'Rounds' : 'Rows'} ${r} and ${r + 1} are the same colour, so the pattern can't show between them.`);
   }
-  if (p.link) {
+  if (p.link && !poly) {
     // repeats should match when linked; report the first mismatch
     const { pre, size, count } = p.repeat;
     outer: for (let r = 0; r < p.h; r++) for (let o = 0; o < size; o++) {
@@ -263,12 +355,40 @@ export function check(p) {
 // Auto-fix stacked DCs by removing the upper one.
 export function fixStacked(p) {
   let n = 0;
-  for (let r = 1; r < p.h; r++) for (let x = 0; x < p.w; x++) {
-    if (legs(p.cells[r * p.w + x]).includes(0) && p.cells[(r - 1) * p.w + x] !== SC) {
-      p.cells[r * p.w + x] = SC; n++;
+  for (let r = 1; r < p.h; r++) {
+    const c = count(p, r);
+    for (let x = 0; x < c; x++) {
+      if (!legs(p.cells[r * p.w + x]).includes(0)) continue;
+      const b = below(p, r, x);
+      if (b >= 0 && p.cells[(r - 1) * p.w + b] !== SC) { p.cells[r * p.w + x] = SC; n++; }
     }
   }
   return n;
+}
+
+// Change a polygon's rounds / sides / first round, keeping the drawing
+// (each round keeps its stitches, matched by side and place on the side).
+export function relayoutPoly(p, { n, s1, rounds }) {
+  const old = { ...p, poly: { ...p.poly }, cells: p.cells };
+  const q = { ...p, poly: { ...p.poly, n, s1 }, h: rounds };
+  q.w = maxCount(q);
+  const cells = new Uint8Array(q.w * rounds);
+  for (let r = 0; r < Math.min(rounds, old.h); r++) {
+    const so = sideLen(old, r), sn = sideLen(q, r), shift = Math.round((sn - so) / 2);
+    for (let x = 0; x < count(q, r); x++) {
+      const { side, j, corner } = polyPos(q, r, x);
+      if (side >= old.poly.n) continue;
+      let oj;
+      if (corner) oj = so; else { oj = j - shift; if (oj < 0 || oj >= so) continue; }
+      cells[r * q.w + x] = old.cells[r * old.w + polyIndex(old, r, side, oj)];
+    }
+  }
+  const rowYarn = Array.from({ length: rounds }, (_, r) => r < old.h ? old.rowYarn[r] : 0);
+  for (let r = old.h; r < rounds; r++) rowYarn[r] = r >= 2 ? rowYarn[r - 2] : r % 2;
+  p.poly = q.poly; p.w = q.w; p.h = rounds; p.cells = cells; p.rowYarn = rowYarn;
+  p.fpOv = {};
+  for (const k of Object.keys(p.notes)) if (+k >= rounds) delete p.notes[k];
+  for (const k of Object.keys(p.overrides)) if (+k >= rounds) delete p.overrides[k];
 }
 
 // ---------- structure changes ----------
@@ -358,17 +478,20 @@ export function deleteRows(p, at, n) {
 // ---------- stats ----------
 export function stats(p) {
   const per = p.yarns.map(() => ({ sc: 0, dc: 0, rows: 0 }));
-  const b = p.border ? 2 : 0;
+  const b = p.border && !isPoly(p) && p.mode !== 'round' ? 2 : 0;
   for (let r = 0; r < p.h; r++) {
     const y = per[p.rowYarn[r]];
     if (!y) continue;
     y.rows++;
     y.sc += b;
-    for (let x = 0; x < p.w; x++) {
+    const c = count(p, r);
+    for (let x = 0; x < c; x++) {
       const v = p.cells[r * p.w + x];
-      if (v === SC) y.sc++; else y.dc += Math.max(1, legs(v).length);
+      if (isChain(p, r, x)) y.sc += p.poly.chains * 0.6;
+      else if (v === SC) y.sc++; else y.dc += Math.max(1, legs(v).length);
     }
   }
+  for (const y of per) y.sc = Math.round(y.sc);
   return per;
 }
 
@@ -387,6 +510,8 @@ export function fromJSON(o) {
   p.gauge = { st: 20, rows: 20, ...(o.gauge || {}) };
   p.yarnCalc = { ...newProject().yarnCalc, ...(o.yarnCalc || {}) };
   p.print = { cols: 60, rows: 60, title: '', ...(o.print || {}) };
+  p.poly = { ...newProject().poly, ...(o.poly || {}) };
+  p.shape = o.shape || 'grid';
   p.notes = o.notes || {};
   p.overrides = o.overrides || {};
   p.fpOv = o.fpOv || {};
@@ -406,9 +531,31 @@ export function clone(p) { return fromJSON(JSON.parse(JSON.stringify(toJSON(p)))
 // Solve a target look (yarn index per cell) into DCs. Returns stacked fixes.
 export function solveLook(p, look) {
   p.cells.fill(0);
-  for (let r = 0; r < p.h - 1; r++) for (let x = 0; x < p.w; x++) {
-    const t = look[r * p.w + x];
-    if (t !== p.rowYarn[r] && t === p.rowYarn[r + 1]) p.cells[(r + 1) * p.w + x] = X;
+  for (let r = 0; r < p.h - 1; r++) {
+    const c = count(p, r);
+    for (let x = 0; x < c; x++) {
+      const t = look[r * p.w + x];
+      if (t === p.rowYarn[r] || t !== p.rowYarn[r + 1]) continue;
+      for (const a of above(p, r, x)) {
+        if (isChain(p, r + 1, a) || (isPoly(p) && r + 1 < 2)) continue;
+        if (landing(p, r + 1, a, 0) || !isPoly(p)) { p.cells[(r + 1) * p.w + a] = X; break; }
+      }
+    }
   }
   return fixStacked(p);
+}
+
+// Paint the look in role b (0 = the A rows' colour, 1 = the B rows').
+// Keeps the chart crochetable: a straight DC right below or on top of the
+// new one gives way — the stroke being painted wins.
+export function paintRole(p, r, x, b) {
+  if (r < 0 || r >= p.h || x < 0 || x >= count(p, r)) return;
+  const ab = above(p, r, x);
+  if (r % 2 === b) { for (const a of ab) if (get(p, r + 1, a) !== SC) setCell(p, r + 1, a, SC); return; }
+  if (!ab.length || ab.some(a => get(p, r + 1, a) !== SC)) return;
+  const a = ab.find(a => !isPoly(p) || (!isChain(p, r + 1, a) && landing(p, r + 1, a, 0)));
+  if (a === undefined) return;
+  if (legs(get(p, r, x)).includes(0)) setCell(p, r, x, SC);
+  for (const t of above(p, r + 1, a)) if (legs(get(p, r + 2, t)).includes(0)) setCell(p, r + 2, t, SC);
+  setCell(p, r + 1, a, X);
 }

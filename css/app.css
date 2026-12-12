@@ -283,3 +283,10 @@ table.t i.sw { display: inline-block; width: 11px; height: 11px; border-radius: 
   .top-actions .ghost { display: none; }
 }
 @media print { body { display: none; } }
+
+/* shapes in the round */
+.seg.four { flex-wrap: wrap; }
+.seg.four button { flex: 1 1 45%; }
+.span2 { grid-column: 1 / -1; }
+#polyForm .grid2 label.span2 { display: flex; align-items: center; gap: 6px; }
+#polyForm .grid2 label.span2 input { width: 64px; }

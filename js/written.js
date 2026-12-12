@@ -1,5 +1,5 @@
 // Lykkja — written instructions, in Tinna's own pattern wording.
-import { SC, X, L1, L2, R1, R2, T2, T3, get, legInfo } from './model.js';
+import { SC, X, L1, L2, R1, R2, T2, T3, get, legInfo, isPoly, sideLen, polyIndex, count as roundCount } from './model.js';
 
 export const WORDING_PRESETS = {
   modern: {
@@ -71,7 +71,56 @@ function rowTokens(p, r) {
 }
 
 // The body of a row: "1 DC, [9 DC, 1 SC, 10 DC] x repeats as needed"
+// ---- shapes in the round: "1 DC, 3 SC, 2 CH, [3 SC, 1 DC, 3 SC, 2 CH] x 3, 3 SC"
+const FIRST_CH = { SC: 1, HDC: 2, DC: 3 };
+function polyBody(p, r) {
+  const { n, s1, chains, first } = p.poly;
+  const s = sideLen(p, r), CH = `${chains} CH`;
+  const a = Math.max(r === 1 ? 1 : 0, Math.min(p.poly.startBefore, s));
+  if (r === 0) {
+    const ch = FIRST_CH[first] || 2;
+    return `make a magic loop and work the first round into it: CH ${ch} (${ch > 1 ? `these ${ch} CH do` : 'this CH does'} not count as a stitch), ${n * (s1 + 1)} ${first} into the magic loop`;
+  }
+  if (r === 1) { // the increase round, all SC
+    const parts = ['1 SC in the same stitch as you joined in at the end of last round'];
+    if (a > 1) parts.push(`${a - 1} SC`);
+    parts.push(CH);
+    if (n > 1) parts.push(`[1 SC in the same stitch as you worked your last SC, ${s - 1} SC, ${CH}] x ${n - 1}`);
+    const rest = s - a;
+    if (rest > 0) parts.push('1 SC in the same stitch as you worked your last SC');
+    if (rest > 1) parts.push(`${rest - 1} SC`);
+    return parts.join(', ');
+  }
+  const side = k => Array.from({ length: s }, (_, j) => token(p, r, polyIndex(p, r, k, j)));
+  const s0 = side(0);
+  const firstPart = s0.slice(s - a), lastPart = s0.slice(0, s - a);
+  const groups = [];
+  for (let k = 1; k < n; k++) {
+    const t = side(k), kk = merge(t).join(', ');
+    const g = groups[groups.length - 1];
+    if (g && g.key === kk) g.n++; else groups.push({ key: kk, n: 1 });
+  }
+  const parts = [...merge(firstPart), CH];
+  for (const g of groups) {
+    if (g.n > 1) parts.push(`[${g.key ? g.key + ', ' : ''}${CH}] x ${g.n}`);
+    else { if (g.key) parts.push(g.key); parts.push(CH); }
+  }
+  parts.push(...merge(lastPart));
+  return parts.join(', ');
+}
+
+function firstKind(p, r) {
+  if (!isPoly(p)) return 'stitch';
+  if (r === 0) return p.poly.first;
+  if (r === 1) return 'SC';
+  const s = sideLen(p, r), a = Math.min(p.poly.startBefore, s);
+  if (a === 0) return 'chain';
+  const t = token(p, r, polyIndex(p, r, 0, s - a));
+  return t.k || (t.t.includes('FPDC') ? 'FPDC' : 'DC');
+}
+
 export function rowBody(p, r) {
+  if (isPoly(p)) return polyBody(p, r);
   const W = p.wording, round = p.mode === 'round';
   const toks = rowTokens(p, r);
   const { pre, size, count } = p.repeat;
@@ -133,8 +182,10 @@ function letter(p, r) {
 // Build the full list of written rows.
 export function writtenRows(p) {
   const W = p.wording, round = p.mode === 'round';
-  const word = round ? 'Round' : 'Row';
+  const poly = isPoly(p);
+  const word = round ? (W.roundWord || 'Round') : 'Row';
   const words = round ? 'rounds' : 'rows';
+  const plural = word === 'Rnd.' ? 'Rnds.' : word + 's';
   const alt = strictlyAlternating(p);
   const bodies = [], keys = [];
   for (let r = 0; r < p.h; r++) {
@@ -158,8 +209,8 @@ export function writtenRows(p) {
         if (len % 2) len--;
         if (len >= 4) {
           const end = r + len - 1;
-          const text = `${word}s ${r + 1}–${end + 1}. Repeat ${words} ${a + 1}–${a + 2} (${len / 2} times).`;
-          out.push({ r, r2: end, label: `${word}s ${r + 1}–${end + 1}`, text, generated: text, group: true });
+          const text = `${plural} ${r + 1}–${end + 1}. Repeat ${words} ${a + 1}–${a + 2} (${len / 2} times).`;
+          out.push({ r, r2: end, label: `${plural} ${r + 1}–${end + 1}`, text, generated: text, group: true });
           r = end + 1;
           continue;
         }
@@ -168,16 +219,29 @@ export function writtenRows(p) {
     const n = r + 1;
     let gen;
     if (firstSeen.has(keys[r]) && !busy(r)) {
-      gen = `${word} ${n}. Repeat ${word.toLowerCase()} ${firstSeen.get(keys[r]) + 1}.`;
+      gen = `${word} ${n}. Repeat ${round ? 'round' : 'row'} ${firstSeen.get(keys[r]) + 1}.`;
     } else {
       let col = '';
       const L = letter(p, r);
       if (W.colorEveryRow || !alt) col = `Color ${L}`;
       if (alt && r < 2) col = `Color ${L}, here and in all ${r === 0 ? 'odd' : 'even'} number ${words}`;
       const lead = col ? `${col}: ` : '';
-      const count = W.stitchCount ? ` (${p.w + (p.border && !round ? 2 : 0)} ST)` : '';
+      const stitches = poly ? roundCount(p, r) - (r > 0 ? p.poly.n : 0) : p.w + (p.border && !round ? 2 : 0);
+      const count = W.stitchCount ? ` (${stitches} ST)` : '';
       let body = bodies[r];
-      if (round) {
+      const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+      if (poly) {
+        const nextL = r + 1 < p.h ? letter(p, r + 1) : L;
+        let end = r === p.h - 1 ? '. Join with a SS in the first stitch of the round. Fasten off and weave in the ends.'
+          : r === 0 ? `. Skip the chains and join with a SS using color {next} in the back loop of the first ${p.poly.first} of the round. Pull the magic loop tight.`
+          : W.roundEnd;
+        end = end.replace(/\{next\}/g, nextL).replace(/\{first\}/g, firstKind(p, r));
+        if (r === 0) gen = `${word} ${n}. ${lead}${lead ? body : cap(body)}${end}${count}`;
+        else {
+          const start = lead ? W.roundStart : cap(W.roundStart);
+          gen = `${word} ${n}. ${lead}${start}, ${body}${end}${count}`;
+        }
+      } else if (round) {
         const start = lead ? W.roundStart : W.roundStart.charAt(0).toUpperCase() + W.roundStart.slice(1);
         gen = `${word} ${n}. ${lead}${start}, ${body}${W.roundEnd}${count}`;
       } else if (p.border) {
@@ -203,7 +267,16 @@ export function writtenRows(p) {
   return out;
 }
 
+const SHAPES = { 3: 'a triangle', 4: 'a square', 5: 'a pentagon', 6: 'a hexagon (star)', 8: 'an octagon' };
 export function summary(p) {
+  if (isPoly(p)) {
+    const { n, s1, chains, first } = p.poly;
+    const last = roundCount(p, p.h - 1) - n;
+    return [
+      `Worked in the round from the centre: ${SHAPES[n] || `a ${n}-sided shape`}. Round 1 is ${n * (s1 + 1)} ${first} into a magic loop; after that every side grows by 2 stitches each round, with ${chains} CH in each corner.`,
+      `The chart shows ${p.h} rounds; the last one has ${last} stitches and ${n} corner spaces.`,
+    ];
+  }
   const round = p.mode === 'round';
   const { pre, size, count } = p.repeat;
   const extra = p.w - size * count + (p.border && !round ? 2 : 0);
@@ -235,7 +308,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 export function rowHTML(text) {
   // bold the "Row 5." label, like her patterns
-  const m = text.match(/^((?:Row|Round)s? [\d–]+\.)(.*)$/s);
+  const m = text.match(/^((?:Rows?|Rounds?|Rnds?\.) [\d–]+\.)(.*)$/s);
   return m ? `<b>${esc(m[1])}</b>${esc(m[2])}` : esc(text);
 }
 

@@ -2,6 +2,7 @@
 import * as M from './model.js';
 import { drawEditor, hit, geometry } from './chart.js';
 import { drawFabric, thumb, columns } from './fabric.js';
+import { drawPolyEditor, polyEditorHit, polyBox, drawPolyFabric, polyFabricHit, polyThumb, cellCentres } from './poly.js';
 import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes } from './written.js';
 import * as EX from './export.js';
 import * as DB from './store.js';
@@ -76,7 +77,11 @@ function changed(structural = false) {
 const scroll = $('#chartScroll'), canvas = $('#chartCanvas'), spacer = $('#chartSpacer');
 const ctx = canvas.getContext('2d');
 const view = () => ({ sx: scroll.scrollLeft, sy: scroll.scrollTop, vw: scroll.clientWidth, vh: scroll.clientHeight });
+const poly = () => M.isPoly(S.p);
+const hitAt = (mx, my) => poly() ? polyEditorHit(S.p, S.cell, view(), mx, my) : hit(S.p, S.cell, view(), mx, my);
+const thumbOf = (p, look) => M.isPoly(p) ? polyThumb(p, look) : thumb(p, look);
 function updateSpacer() {
+  if (poly()) { const sz = Math.ceil(polyBox(S.p) * S.cell); spacer.style.width = sz + 'px'; spacer.style.height = sz + 'px'; return; }
   const g = geometry(S.p, S.cell);
   spacer.style.width = g.W + 'px';
   spacer.style.height = g.H + 'px';
@@ -94,7 +99,7 @@ function draw() {
     raf = 0;
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawEditor(ctx, S.p, S.cell, view(), {
+    (poly() ? drawPolyEditor : drawEditor)(ctx, S.p, S.cell, view(), {
       colored: S.colored, look: S.look, issues: S.issues, sel: S.sel, hover: S.hover, row: S.row,
       showFP: S.showFP, guides: S.guides, ghost: S.ghost,
     });
@@ -120,12 +125,16 @@ function zoomTo(cell, mx, my) {
 function zoomFit(keep) {
   if (keep !== true) S.autoFit = true;
   const v = view(), g = geometry(S.p, 1);
-  const cw = (v.vw - 90) / S.p.w, ch = (v.vh - 24) / S.p.h;
-  S.cell = clamp(Math.floor(Math.min(cw, ch)), 4, 40);
+  if (poly()) S.cell = clamp(Math.floor(Math.min(v.vw - 16, v.vh - 16) / polyBox(S.p)), 4, 40);
+  else {
+    const cw = (v.vw - 90) / S.p.w, ch = (v.vh - 24) / S.p.h;
+    S.cell = clamp(Math.floor(Math.min(cw, ch)), 4, 40);
+  }
   updateSpacer(); draw(); savePrefs();
   void g;
 }
 function scrollToCell(r, x) {
+  if (poly()) { draw(); return; }
   const v = view(), g = geometry(S.p, S.cell);
   const py = (S.p.h - 1 - r) * S.cell;
   if (py < v.sy + S.cell || py > v.sy + v.vh - g.gb - 2 * S.cell) scroll.scrollTop = py - v.vh / 2;
@@ -193,29 +202,27 @@ function syncToggles() {
 }
 
 // Paint the look in role b (0 = A rows' colour, 1 = B rows' colour).
-// Keeps the chart crochetable: a DC straight below or above the new one
-// gives way (the stroke she is painting wins).
-function paintRole(r, x, b) {
+const paintRole = (r, x, b) => M.paintRole(S.p, r, x, b);
+const roleAt = (r, x) => M.above(S.p, r, x).some(a => M.get(S.p, r + 1, a) !== M.SC) ? 1 - (r % 2) : r % 2;
+function neighbours(r, x) {
   const p = S.p;
-  if (r < 0 || r >= p.h) return;
-  if (r % 2 === b) { if (M.get(p, r + 1, x) !== M.SC) M.setCell(p, r + 1, x, M.SC); return; }
-  if (r + 1 >= p.h || M.get(p, r + 1, x) !== M.SC) return;
-  if (M.legs(M.get(p, r, x)).includes(0)) M.setCell(p, r, x, M.SC);
-  if (M.legs(M.get(p, r + 2, x)).includes(0)) M.setCell(p, r + 2, x, M.SC);
-  M.setCell(p, r + 1, x, M.X);
+  if (!M.isPoly(p)) return [[r + 1, x], [r - 1, x], [r, x + 1], [r, x - 1]];
+  const out = [[r, M.beside(p, r, x, 1)], [r, M.beside(p, r, x, -1)]];
+  const b = M.below(p, r, x); if (b >= 0) out.push([r - 1, b]);
+  for (const a of M.above(p, r, x)) out.push([r + 1, a]);
+  return out;
 }
-const roleAt = (r, x) => (r + 1 < S.p.h && M.get(S.p, r + 1, x) !== M.SC) ? 1 - (r % 2) : r % 2;
 function floodFill(r, x, b) {
   const p = S.p, start = roleAt(r, x);
   if (start === b) return;
   const seen = new Uint8Array(p.w * p.h), stack = [[r, x]], region = [];
   while (stack.length) {
     const [rr, xx] = stack.pop();
-    if (rr < 0 || rr >= p.h || xx < 0 || xx >= p.w) continue;
+    if (rr < 0 || rr >= p.h || xx < 0 || xx >= M.count(p, rr)) continue;
     const i = rr * p.w + xx;
     if (seen[i] || roleAt(rr, xx) !== start) continue;
     seen[i] = 1; region.push([rr, xx]);
-    stack.push([rr + 1, xx], [rr - 1, xx], [rr, xx + 1], [rr, xx - 1]);
+    stack.push(...neighbours(rr, xx));
   }
   for (const [rr, xx] of region) paintRole(rr, xx, b);
 }
@@ -247,8 +254,9 @@ scroll.addEventListener('pointerdown', e => {
     scroll.setPointerCapture(e.pointerId); e.preventDefault(); return;
   }
   if (e.button !== 0) return;
-  const h = hit(S.p, S.cell, view(), mx, my);
+  const h = hitAt(mx, my);
   if (h.r < 0 || h.r >= S.p.h) return;
+  if (poly() && S.tool === 'select') { showTip('Select & copy works on flat charts. In a shape, Link draws every side at once and Mirror both halves of a side.'); return; }
   if (h.zone === 'letter') { openYarnMenu(h.r, e.clientX, e.clientY); return; }
   if (h.zone === 'left' || h.zone === 'right') { setRow(h.r, true); return; }
   if (h.zone !== 'cell' || !h.inside) return;
@@ -274,14 +282,15 @@ scroll.addEventListener('pointerdown', e => {
     const v = S.tool === 'x' ? M.X : S.sym;
     value = M.get(p, h.r, h.x) === v ? M.SC : v;
   } else if (S.tool === 'erase') value = M.SC;
-  stroke = { kind: S.tool, value, last: h, before: snap() };
+  if (poly() && value && value !== M.SC && (h.r < 2 || M.isChain(p, h.r, h.x))) { showTip(h.r < 2 ? 'The first two rounds are plain — DCs start in round 3' : 'This is a corner chain space — DCs go on the sides'); }
+  stroke = { kind: S.tool, value, last: h, lastPx: { mx, my }, before: snap() };
   applyAt(h);
   scroll.setPointerCapture(e.pointerId);
   changedLight();
 });
 
 function applyAt(h) {
-  if (h.r < 0 || h.r >= S.p.h || h.x < 0 || h.x >= S.p.w) return;
+  if (h.r < 0 || h.r >= S.p.h || h.x < 0 || h.x >= M.count(S.p, h.r)) return;
   if (stroke.kind === 'paint') paintRole(h.r, h.x, S.brush);
   else M.setCell(S.p, h.r, h.x, stroke.value);
 }
@@ -299,7 +308,7 @@ scroll.addEventListener('pointermove', e => {
     scroll.scrollTop = pan.sy - (e.clientY - pan.y);
     return;
   }
-  const h = hit(S.p, S.cell, view(), mx, my);
+  const h = hitAt(mx, my);
   const inside = h.inside && h.zone === 'cell';
   const nh = inside ? { r: h.r, x: h.x } : null;
   if (JSON.stringify(nh) !== JSON.stringify(S.hover)) {
@@ -309,6 +318,18 @@ scroll.addEventListener('pointermove', e => {
     draw();
   }
   if (!stroke) return;
+  if (poly()) { // walk the pointer path in small steps
+    const a = stroke.lastPx, d = Math.hypot(mx - a.mx, my - a.my), n = Math.max(1, Math.ceil(d / (S.cell / 3)));
+    let any = false;
+    for (let i = 1; i <= n; i++) {
+      const q = polyEditorHit(S.p, S.cell, view(), a.mx + (mx - a.mx) * i / n, a.my + (my - a.my) * i / n);
+      if (!q.inside || (q.r === stroke.last.r && q.x === stroke.last.x)) continue;
+      applyAt(q); stroke.last = q; any = true;
+    }
+    stroke.lastPx = { mx, my };
+    if (any) changedLight();
+    return;
+  }
   const hr = { r: clamp(h.r, 0, S.p.h - 1), x: clamp(h.x, 0, S.p.w - 1) };
   if (stroke.kind === 'sel') {
     S.sel = { r0: Math.min(stroke.a.r, hr.r), r1: Math.max(stroke.a.r, hr.r), x0: Math.min(stroke.a.x, hr.x), x1: Math.max(stroke.a.x, hr.x) };
@@ -340,7 +361,7 @@ scroll.addEventListener('wheel', e => {
 scroll.addEventListener('contextmenu', e => {
   e.preventDefault();
   const { mx, my } = evPos(e);
-  const h = hit(S.p, S.cell, view(), mx, my);
+  const h = hitAt(mx, my);
   if (h.r < 0 || h.r >= S.p.h) return;
   openRowMenu(h.r, e.clientX, e.clientY);
 });
@@ -351,7 +372,6 @@ function updateHoverStatus(h) {
     $('#stHover').textContent = h.r >= 0 && h.r < p.h ? `Row ${h.r + 1} · colour ${p.yarns[p.rowYarn[h.r]]?.letter}` : 'Point at the chart';
     return;
   }
-  const reg = M.region(p, h.x);
   const v = M.get(p, h.r, h.x);
   let what = 'SC';
   if (v) {
@@ -359,6 +379,13 @@ function updateHoverStatus(h) {
     const sy = M.SYMBOLS.find(s => s.v === v);
     what = (L.every(l => l.fp) ? sy.name.replace(/^DC/, 'FPDC') : sy.name).replace(' (or FPDC)', '');
   }
+  if (M.isPoly(p)) {
+    const q = M.polyPos(p, h.r, h.x);
+    const where = q.corner ? (h.r ? `corner ${q.side + 1} (${p.poly.chains} CH)` : `side ${q.side + 1}, last st`) : `side ${q.side + 1}, stitch ${q.j + 1} of ${M.sideLen(p, h.r)}`;
+    $('#stHover').textContent = `Round ${h.r + 1} (${p.yarns[p.rowYarn[h.r]]?.letter}) · ${where}${q.corner && h.r ? '' : ' · ' + (h.r === 0 ? p.poly.first : what)}`;
+    return;
+  }
+  const reg = M.region(p, h.x);
   const where = reg.zone === 'rep' ? `repeat ${reg.k + 1}, st ${reg.o + 1}` : reg.zone === 'pre' ? 'before the repeat' : 'after the repeat';
   $('#stHover').textContent = `Row ${h.r + 1} (${p.yarns[p.rowYarn[h.r]]?.letter}) · stitch ${M.stitchNo(p, h.x)} · ${where} · ${what}`;
 }
@@ -436,6 +463,7 @@ function openYarnMenu(r, x, y) {
   showMenu(`<div class="lbl">Colour of row ${r + 1}</div>${yarnChips(r)}`, x, y);
 }
 function openRowMenu(r, x, y) {
+  if (M.isPoly(S.p)) { showMenu(`<div class="lbl">Round ${r + 1}</div><button data-m="setrow">Show round ${r + 1} in the written pattern</button><hr><div class="lbl">Colour of round ${r + 1}</div>${yarnChips(r)}`, x, y); menu.dataset.row = r; return; }
   const pair = r - (r % 2);
   const sel = S.sel && S.sel.r1 > S.sel.r0 ? S.sel : null;
   showMenu(`<div class="lbl">Row ${r + 1}</div>
@@ -459,6 +487,7 @@ menu.addEventListener('click', e => {
     closeMenu(); return;
   }
   const r = +menu.dataset.row, pair = r - (r % 2), sel = S.sel;
+  if (b.dataset.m === 'setrow') { closeMenu(); setRow(r, true); return; }
   act(() => {
     switch (b.dataset.m) {
       case 'above': M.insertRows(p, r + 1, 2); break;
@@ -570,6 +599,9 @@ $('#pvTiles').addEventListener('input', e => { pv.tiles = clamp(+e.target.value 
 $('#pvZoom').addEventListener('input', e => { pv.zoom = +e.target.value; renderPreview(); });
 function renderPreview() {
   if (S.tab !== 'preview') return;
+  $('#pvRepsL').hidden = poly();
+  $('#pvTilesL').hidden = poly() && S.p.poly.n !== 4;
+  if (poly()) { pv.last = drawPolyFabric($('#fabric'), S.p, { tiles: pv.tiles, back: pv.side === 'back', zoom: pv.zoom }); pv.last.poly = true; return; }
   const reps = pv.reps || S.p.repeat.count;
   $('#pvReps').value = reps;
   pv.last = drawFabric($('#fabric'), S.p, { reps, tiles: pv.tiles, back: pv.side === 'back', zoom: pv.zoom });
@@ -579,6 +611,11 @@ $('#fabric').addEventListener('click', e => {
   if (!pv.last) return;
   const rc = e.target.getBoundingClientRect();
   const s = pv.last.s, p = S.p;
+  if (pv.last.poly) {
+    const q = polyFabricHit(p, pv.last, e.clientX - rc.left, e.clientY - rc.top, pv.side === 'back');
+    if (!q) return;
+    S.hover = q; S.row = q.r; draw(); renderWritten(); return;
+  }
   const cols = columns(p, pv.last.reps, p.border && p.mode !== 'round');
   let i = Math.floor((e.clientX - rc.left) / s);
   if (pv.side === 'back') i = cols.length - 1 - i;
@@ -771,6 +808,12 @@ function fillPatternForm() {
   $('#projName').value = p.name;
   $('#pDesigner').value = p.designer || '';
   $$('#pMode button').forEach(b => b.classList.toggle('on', b.dataset.v === p.mode));
+  $('#pMode').hidden = M.isPoly(p); $('#flatForm').hidden = M.isPoly(p); $('#polyForm').hidden = !M.isPoly(p);
+  if (M.isPoly(p)) {
+    const q = p.poly;
+    $('#qSides').value = q.n; $('#qS1').value = q.s1; $('#qRounds').value = p.h;
+    $('#qFirst').value = q.first; $('#qChains').value = q.chains; $('#qStart').value = q.startBefore;
+  }
   $('#pBorder').checked = !!p.border;
   $('#pBorder').disabled = p.mode === 'round';
   $('#pPre').value = p.repeat.pre; $('#pSize').value = p.repeat.size; $('#pCount').value = p.repeat.count;
@@ -800,6 +843,16 @@ $('#pApply').onclick = () => {
   zoomFit();
   toast(`${S.p.w} stitches × ${S.p.h} rows`);
 };
+$('#qApply').onclick = () => {
+  const v = (id, lo, hi) => clamp(Math.round(+$(id).value || lo), lo, hi);
+  const o = { n: v('#qSides', 3, 12), s1: v('#qS1', 1, 9), rounds: v('#qRounds', 3, 80) };
+  act(() => M.relayoutPoly(S.p, o), true);
+  zoomFit();
+  toast(`${o.rounds} rounds · ${M.count(S.p, S.p.h - 1) - o.n} stitches in the last round`);
+};
+$('#qFirst').addEventListener('change', e => act(() => { S.p.poly.first = e.target.value; }));
+$('#qChains').addEventListener('change', e => act(() => { S.p.poly.chains = clamp(+e.target.value || 2, 1, 4); }));
+$('#qStart').addEventListener('change', e => act(() => { S.p.poly.startBefore = clamp(+e.target.value || 0, 0, 20); }));
 $('#projName').addEventListener('change', e => act(() => { S.p.name = e.target.value.trim() || 'Untitled pattern'; }));
 $('#pDesigner').addEventListener('change', e => act(() => { S.p.designer = e.target.value; }));
 $$('#pMode button').forEach(b => b.addEventListener('click', () => act(() => { S.p.mode = b.dataset.v; }, true)));
@@ -819,6 +872,7 @@ function fillSizeForm() {
 function renderSize() {
   if (S.tab !== 'size') return;
   const p = S.p, g = p.gauge, flat = p.mode !== 'round';
+  if (M.isPoly(p)) { renderPolySize(); return; }
   const extra = p.w - p.repeat.size * p.repeat.count + (p.border && flat ? 2 : 0);
   const sizes = String(p.sizes || '').split(/[,;/ ]+/).map(Number).filter(n => n > 0);
   const list = sizes.length ? sizes : [p.repeat.count];
@@ -845,12 +899,36 @@ function renderSize() {
     <p class="hint">Counts are for the chart as drawn${sizes.length ? '; balls and grams are per size' : ''}. Border stitches count as SC.</p>`;
 }
 
+function renderPolySize() {
+  const p = S.p, g = p.gauge, yc = p.yarnCalc, n = p.poly.n;
+  const last = M.sideLen(p, p.h - 1) + p.poly.chains * 0.6;   // a corner adds a little
+  const sideCm = last / g.st * 10, apo = p.h / g.rows * 10 + 0.3;
+  const across = n === 4 ? sideCm : 2 * apo;
+  const inch = v => (v / 2.54).toFixed(1);
+  $('#sizeOut').innerHTML = `<table class="t"><tr><th>Rounds</th><th>Stitches, last round</th><th>Side</th><th>${n === 4 ? 'Square' : 'Across (flat to flat)'}</th></tr>
+    <tr><td>${p.h}</td><td>${M.count(p, p.h - 1) - n} + ${n} corners</td><td>${sideCm.toFixed(1)} cm · ${inch(sideCm)}″</td><td>${across.toFixed(1)} cm · ${inch(across)}″</td></tr></table>
+    <p class="hint">From your gauge: stitches and rounds per 10 cm. Blocking changes it a little.</p>`;
+  const st = M.stats(p);
+  $('#yarnOut').innerHTML = `<table class="t"><tr><th>Yarn</th><th>Rounds</th><th>SC</th><th>DC</th><th>Metres</th><th>Balls / grams</th></tr>
+    ${p.yarns.map((y, i) => {
+      const s = st[i]; if (!s.rows) return '';
+      const m = (s.sc * yc.scCm + s.dc * yc.dcCm + s.rows * 2 * yc.tailCm) / 100;
+      return `<tr><td><i class="sw" style="background:${y.hex}"></i>${esc(y.letter)} ${esc(y.name)}</td><td>${s.rows}</td><td>${s.sc}</td><td>${s.dc}</td><td>${Math.round(m)}</td><td>${Math.ceil(m / yc.mPerBall)} · ${Math.round(m / yc.mPerBall * yc.gPerBall)} g</td></tr>`;
+    }).join('')}</table><p class="hint">Corner chains are counted as a little more SC yarn. One motif; multiply for a blanket.</p>`;
+}
+
+function issueWhere(is) {
+  if (!M.isPoly(S.p)) return `Row ${is.r + 1}${is.x >= 0 ? ` · stitch ${M.stitchNo(S.p, is.x)}` : ''}`;
+  if (is.x < 0) return `Round ${is.r + 1}`;
+  const q = M.polyPos(S.p, is.r, is.x);
+  return `Round ${is.r + 1} · side ${q.side + 1}, stitch ${q.j + 1}`;
+}
 // ----- check
 function renderCheck() {
   if (S.tab !== 'check') return;
   const list = S.issues;
   if (!list.length) { $('#issueList').innerHTML = '<li class="ok">✓ Everything can be crocheted as drawn.</li>'; return; }
-  $('#issueList').innerHTML = list.slice(0, 400).map((is, i) => `<li class="${is.level}" data-i="${i}"><span class="lv"></span><span>${esc(is.msg)}<span class="where">Row ${is.r + 1}${is.x >= 0 ? ` · stitch ${M.stitchNo(S.p, is.x)}` : ''}</span></span></li>`).join('')
+  $('#issueList').innerHTML = list.slice(0, 400).map((is, i) => `<li class="${is.level}" data-i="${i}"><span class="lv"></span><span>${esc(is.msg)}<span class="where">${issueWhere(is)}</span></span></li>`).join('')
     + (list.length > 400 ? `<li class="ok">… and ${list.length - 400} more</li>` : '');
 }
 $('#issueList').addEventListener('click', e => {
@@ -875,7 +953,7 @@ async function saveNow() {
   clearTimeout(saveTimer);
   const p = S.p;
   try {
-    await DB.save({ id: p.id, name: p.name, modified: p.modified, w: p.w, h: p.h, thumb: thumb(p, S.look || M.lookGrid(p)), data: M.toJSON(p) });
+    await DB.save({ id: p.id, name: p.name, modified: p.modified, w: p.w, h: p.h, thumb: thumbOf(p, S.look || M.lookGrid(p)), data: M.toJSON(p) });
     localStorage.setItem('lykkja.last', p.id);
     $('#saveState').textContent = 'Saved'; $('#saveState').classList.remove('busy');
   } catch (err) {
@@ -947,7 +1025,7 @@ $('#fileOpen').addEventListener('change', async e => {
       for (const d of Array.isArray(o) ? o : [o]) {
         const p = M.fromJSON(d);
         if (!Array.isArray(o) && existing.has(p.id)) { p.id = M.uid(); }
-        await DB.save({ id: p.id, name: p.name, modified: p.modified || Date.now(), w: p.w, h: p.h, thumb: thumb(p, M.lookGrid(p)), data: M.toJSON(p) });
+        await DB.save({ id: p.id, name: p.name, modified: p.modified || Date.now(), w: p.w, h: p.h, thumb: thumbOf(p, M.lookGrid(p)), data: M.toJSON(p) });
         opened = p; n++;
       }
     } catch (err) { toast(`Could not read ${f.name}`); console.error(err); }
@@ -972,11 +1050,22 @@ document.addEventListener('drop', async e => {
 let newMode = 'flat';
 function openNewDialog() { $('#dlgNew').showModal(); $('#nName').select(); }
 $('#btnNew').onclick = openNewDialog;
-$$('#nMode button').forEach(b => b.addEventListener('click', () => { newMode = b.dataset.v; $$('#nMode button').forEach(x => x.classList.toggle('on', x === b)); }));
+$$('#nMode button').forEach(b => b.addEventListener('click', () => {
+  newMode = b.dataset.v; $$('#nMode button').forEach(x => x.classList.toggle('on', x === b));
+  const pl = newMode === 'square' || newMode === 'star';
+  $('#nPolyBox').hidden = !pl; $('#nFlatBox').hidden = pl;
+  if (pl) { $('#nSides').value = newMode === 'square' ? 4 : 6; $('#nS1').value = newMode === 'square' ? 3 : 1; }
+  if (/^New (pattern|square|star)$/.test($('#nName').value)) $('#nName').value = newMode === 'square' ? 'New square' : newMode === 'star' ? 'New star' : 'New pattern';
+}));
 $('#newForm').addEventListener('submit', async e => {
   if (e.submitter?.value !== 'ok') return;
   const n = id => Math.max(0, Math.round(+$(id).value || 0));
   await saveNow();
+  if (newMode === 'square' || newMode === 'star') {
+    const v = (id, lo, hi) => clamp(Math.round(+$(id).value || lo), lo, hi);
+    const q = M.newPoly({ name: $('#nName').value.trim() || 'New square', n: v('#nSides', 3, 12), s1: v('#nS1', 1, 9), rounds: v('#nRounds', 3, 80), first: $('#nFirst').value, startBefore: newMode === 'square' ? 4 : 3 });
+    openProject(q); saveNow(); return;
+  }
   const p = M.newProject({ name: $('#nName').value.trim() || 'New pattern', pre: n('#nPre'), size: Math.max(1, n('#nSize')), count: Math.max(1, n('#nCount')), post: n('#nPost'), rows: Math.max(2, n('#nRows')), mode: newMode });
   if (newMode === 'round') p.border = false;
   openProject(p); saveNow();
@@ -998,6 +1087,7 @@ function readExport() {
 }
 function updatePagesHint() {
   const o = readExport();
+  if (poly()) { $('#xPages').textContent = 'The shape is printed whole, on its own page.'; return; }
   const n = EX.chartPages(S.p, o.cols, o.rows).length;
   $('#xPages').textContent = `The chart fills ${n} page${n > 1 ? 's' : ''} (Chart 1A, 1B … from the right, rows from the bottom).`;
 }
@@ -1007,7 +1097,8 @@ function fabricURL() {
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:-9999px;top:0;width:1400px;height:1400px';
   box.appendChild(cv); document.body.appendChild(box);
-  drawFabric(cv, S.p, { reps: pv.reps || S.p.repeat.count, tiles: pv.tiles });
+  if (poly()) drawPolyFabric(cv, S.p, { tiles: 1 });
+  else drawFabric(cv, S.p, { reps: pv.reps || S.p.repeat.count, tiles: pv.tiles });
   const url = cv.toDataURL('image/png');
   box.remove();
   return url;
@@ -1031,7 +1122,8 @@ const pic = { img: null };
 $('#btnPicture').onclick = () => openPicture();
 function openPicture(file) {
   const p = S.p;
-  $('#picW').value = p.w; $('#picH').value = p.h;
+  $('#picW').value = M.isPoly(p) ? 0 : p.w; $('#picH').value = p.h;
+  $$('.picsz').forEach(el => (el.hidden = M.isPoly(p)));
   $('#dlgPicture').showModal();
   if (file) usePicture(file);
 }
@@ -1061,7 +1153,20 @@ function picLook() {
   return { w, h, look: toLook(sample(pic.img, w, h), +$('#picT').value, $('#picInv').checked) };
 }
 // Picture look → the look the chart can really make
+function picSolvePoly() {
+  const p = S.p, q = M.clone(p), N = 64;
+  const role = toLook(sample(pic.img, N, N), +$('#picT').value, $('#picInv').checked); // row 0 = bottom
+  const target = new Uint8Array(q.w * q.h);
+  for (const c of cellCentres(q)) {
+    const ix = clamp(Math.floor(c.u * N), 0, N - 1), iy = clamp(N - 1 - Math.floor(c.v * N), 0, N - 1);
+    const r = c.r, want = role[iy * N + ix];
+    target[r * q.w + c.x] = (r % 2 === want) ? q.rowYarn[r] : (r + 1 < q.h ? q.rowYarn[r + 1] : q.rowYarn[r]);
+  }
+  const fixes = M.solveLook(q, target);
+  return { q, fixes };
+}
 function picSolve() {
+  if (poly()) return picSolvePoly();
   const { w, h, look } = picLook();
   const q = M.newProject({ pre: 0, size: w, count: 1, rows: h });
   q.rowYarn = Array.from({ length: h }, (_, r) => r < S.p.h ? S.p.rowYarn[r] : (r >= 2 ? 0 : r % 2));
@@ -1077,6 +1182,13 @@ function picSolve() {
 function renderPic() {
   if (!pic.img) return;
   const { q, fixes } = picSolve();
+  if (M.isPoly(q)) {
+    const cv = $('#picPreview'), img = new Image();
+    img.onload = () => { cv.width = 240; cv.height = 240; cv.getContext('2d').drawImage(img, 0, 0, 240, 240); };
+    img.src = polyThumb(q, M.lookGrid(q), 240);
+    $('#picInfo').textContent = `${q.h} rounds — shown as it will really crochet${fixes ? ` (${fixes} spots simplified)` : ''}. The first two rounds stay plain. This replaces the drawing; you can undo.`;
+    return;
+  }
   const w = q.w, h = q.h, look = M.lookGrid(q), cv = $('#picPreview');
   const k = Math.max(1, Math.floor(Math.min(420 / w, 240 / h)));
   cv.width = w * k; cv.height = h * k;
@@ -1091,7 +1203,7 @@ $('#picApply').onclick = () => {
   const { q, fixes } = picSolve();
   act(() => {
     const p = S.p;
-    if (q.w !== p.w || q.h !== p.h) {
+    if (!M.isPoly(p) && (q.w !== p.w || q.h !== p.h)) {
       const fits = q.w === p.w;
       M.relayout(p, fits ? { pre: p.repeat.pre, size: p.repeat.size, count: p.repeat.count, postN: M.post(p), rows: q.h } : { pre: 0, size: q.w, count: 1, postN: 0, rows: q.h });
     }
@@ -1174,5 +1286,5 @@ async function boot() {
 boot();
 
 // for checking in the console
-window.lykkja = { S, M, writtenRows };
+window.lykkja = { S, M, writtenRows, act, openProject, zoomFit };
 void fmtSizes;

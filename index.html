@@ -96,8 +96,8 @@
     <div class="tabbody" data-body="preview">
       <div class="bar">
         <div class="seg" id="pvSide"><button data-v="front" class="on">Front</button><button data-v="back">Back</button></div>
-        <label class="mini">Repeats <input type="number" id="pvReps" min="1" max="40" value="3"></label>
-        <label class="mini">Chart × <input type="number" id="pvTiles" min="1" max="10" value="1"></label>
+        <label class="mini" id="pvRepsL">Repeats <input type="number" id="pvReps" min="1" max="40" value="3"></label>
+        <label class="mini" id="pvTilesL">Chart × <input type="number" id="pvTiles" min="1" max="10" value="1"></label>
         <input type="range" id="pvZoom" min="1" max="4" step="0.25" value="1" title="Zoom">
       </div>
       <div class="fabric" id="fabricBox"><canvas id="fabric"></canvas></div>
@@ -154,6 +154,21 @@
       <h3>Pattern</h3>
       <label class="row">Designer <input id="pDesigner"></label>
       <div class="seg wide" id="pMode"><button data-v="flat">Worked flat (cut at row end)</button><button data-v="round">In the round</button></div>
+      <div id="polyForm" hidden>
+        <h3>Shape</h3>
+        <div class="grid2">
+          <label>Sides <input type="number" id="qSides" min="3" max="12"></label>
+          <label>Stitches on a side in round 1 <input type="number" id="qS1" min="1" max="9"></label>
+          <label>Rounds <input type="number" id="qRounds" min="3" max="80"></label>
+          <label>&nbsp;<button id="qApply" class="primary sm">Apply</button></label>
+          <label>First round <select id="qFirst"><option value="HDC">HDC</option><option value="SC">SC</option><option value="DC">DC</option></select></label>
+          <label>Chains in a corner <input type="number" id="qChains" min="1" max="4"></label>
+          <label class="span2">The round starts <input type="number" id="qStart" min="0" max="20"> stitches before the corner
+          </label>
+        </div>
+        <p class="hint">The pink box on the chart is the first stitch of each round — where you join with the new colour. Sirius Square starts 4 stitches before the corner (“1 DC, 3 SC, 2 CH …”). Your drawing is kept when you add rounds.</p>
+      </div>
+      <div id="flatForm">
       <label class="chk"><input type="checkbox" id="pBorder"> Border stitch at the beginning and end of each row</label>
       <h3>Stitches &amp; rows</h3>
       <div class="layout-pic" id="layoutPic"></div>
@@ -166,6 +181,7 @@
         <label>&nbsp;<button id="pApply" class="primary sm">Apply</button></label>
       </div>
       <p class="hint">“Before the repeat” stitches are worked first — they sit on the right of the chart. Your drawing is kept when you change these.</p>
+      </div>
       <h3>Sizes</h3>
       <label class="row">Repeats per size <input id="pSizes" placeholder="e.g. 27, 31, 35"></label>
       <p class="hint">Written as “[…] x 27 (31) 35”. Leave empty for “x repeats as needed”.</p>
@@ -223,8 +239,15 @@
   <header><h2>New pattern</h2><button class="close" data-close>×</button></header>
   <form method="dialog" id="newForm">
     <label class="row">Name <input id="nName" value="New pattern" required></label>
-    <div class="seg wide" id="nMode"><button type="button" data-v="flat" class="on">Worked flat</button><button type="button" data-v="round">In the round</button></div>
-    <div class="grid2">
+    <div class="seg wide four" id="nMode"><button type="button" data-v="flat" class="on">Worked flat</button><button type="button" data-v="round">Tube (in the round)</button><button type="button" data-v="square">Square</button><button type="button" data-v="star">Hexagon / star</button></div>
+    <div class="grid2" id="nPolyBox" hidden>
+      <label>Rounds <input type="number" id="nRounds" value="16" min="3" max="80"></label>
+      <label>First round <select id="nFirst"><option value="HDC">HDC</option><option value="SC">SC</option><option value="DC">DC</option></select></label>
+      <label>Stitches on a side in round 1 <input type="number" id="nS1" value="3" min="1" max="9"></label>
+      <label>Sides <input type="number" id="nSides" value="4" min="3" max="12"></label>
+      <p class="hint span2">Round 1 is worked into a magic loop. Each round after it grows by 2 stitches per side, with 2 chains in every corner — like Sirius Square (4 sides, 3 + 1 per side) and Mosaic Stars (6 sides, 1 + 1 per side).</p>
+    </div>
+    <div class="grid2" id="nFlatBox">
       <label>Before the repeat <input type="number" id="nPre" value="1" min="0"></label>
       <label>Repeat width <input type="number" id="nSize" value="20" min="1"></label>
       <label>Repeats in chart <input type="number" id="nCount" value="3" min="1"></label>
@@ -281,12 +304,13 @@
     <canvas id="picPreview"></canvas>
   </div>
   <div class="grid3">
-    <label>Stitches wide <input type="number" id="picW" min="4" max="400"></label>
-    <label>Rows high <input type="number" id="picH" min="4" max="600"></label>
+    <label class="picsz">Stitches wide <input type="number" id="picW" min="4" max="400"></label>
+    <label class="picsz">Rows high <input type="number" id="picH" min="4" max="600"></label>
     <label>Darkness <input type="range" id="picT" min="0.05" max="0.95" step="0.01" value="0.5"></label>
   </div>
   <label class="chk"><input type="checkbox" id="picInv"> Swap A and B</label>
-  <label class="chk"><input type="checkbox" id="picKeep" checked> Keep rows as tall as stitches are wide (use the gauge)</label>
+  <span id="picSizeBox"></span>
+  <label class="chk picsz"><input type="checkbox" id="picKeep" checked> Keep rows as tall as stitches are wide (use the gauge)</label>
   <p class="hint" id="picInfo"></p>
   <footer><button data-close>Cancel</button><button id="picApply" class="primary" disabled>Make the chart</button></footer>
 </dialog>
@@ -306,6 +330,8 @@
     <div>
       <h3>Written rows</h3>
       <p>The <b>Written</b> tab writes every row in your own wording: “Row 5. Color A: work border stitch at the beginning of row, 1 DC, [9 DC, 1 SC, 10 DC] x repeats as needed…”. It spots repeated rows, and DCs that need to be front post. Double-click a row to change the text yourself; you'll be told if the chart changes after that. Add a note under any row.</p>
+      <h3>Squares &amp; stars</h3>
+      <p>Choose <b>New → Square</b> or <b>Hexagon / star</b>. The chart is drawn like your diagrams: every round is one ring, round 1 (T) goes into the magic loop, each corner box is the chain space, and the pink box is the first stitch of the round, where you join. Draw on one side and every side follows (turn off <b>Repeats</b> to draw one side alone). The written rounds come out as “Rnd. 4. CH 1, 1 DC, 3 SC, 2 CH, [3 SC, 1 DC, 1 SC, 1 DC, 3 SC, 2 CH] x 3, …”. Change sides, rounds and where the round starts in the <b>Pattern</b> tab.</p>
       <h3>Rows</h3>
       <p>Right-click a row number to insert, duplicate or delete rows. Click the colour letter to change the yarn for that row.</p>
       <h3>Keys</h3>
