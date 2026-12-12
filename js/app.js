@@ -1034,7 +1034,7 @@ function openProject(p) {
   fillPatternForm(); fillSizeForm(); syncWordingForm(); renderColours(); syncToggles();
   updateSpacer(); zoomFit(); updateIssuesPill(); renderPanels();
   localStorage.setItem('lykkja.last', p.id);
-  document.title = `${p.name} — Lykkja`;
+  document.title = `${p.name} — Tinna`;
 }
 
 async function renderLibrary() {
@@ -1075,7 +1075,7 @@ $('#libBackup').onclick = async () => {
   const blob = new Blob([JSON.stringify(recs.map(r => r.data))], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `lykkja-backup-${new Date().toISOString().slice(0, 10)}.lykkja`;
+  a.download = `tinna-backup-${new Date().toISOString().slice(0, 10)}.lykkja`;
   a.click();
 };
 $('#fileOpen').addEventListener('change', async e => {
