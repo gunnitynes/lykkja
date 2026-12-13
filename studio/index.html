@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="locked">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex, nofollow, noarchive">
 <title>Tinna — mosaic pattern studio</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d1b22'/%3E%3Cpath d='M8 8h4v4H8zM20 8h4v4h-4zM14 14h4v4h-4zM8 20h4v4H8zM20 20h4v4h-4z' fill='%2337c6c0'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
@@ -436,6 +436,17 @@
 </dialog>
 
 <div class="toast" id="toast" hidden></div>
-<script type="module" src="js/app.js?v=1"></script>
+<div id="gate" class="gate" hidden>
+  <form id="gateForm" class="gate-box" autocomplete="off">
+    <img src="icons/logo.png" alt="" width="64" height="64">
+    <h1>Tinna's studio</h1>
+    <label for="gatePw">Password</label>
+    <input id="gatePw" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit">Open the studio</button>
+    <p id="gateMsg" class="gate-msg" role="alert"></p>
+    <p class="gate-note">This computer will remember it.</p>
+  </form>
+</div>
+<script type="module" src="js/gate.js"></script>
 </body>
 </html>

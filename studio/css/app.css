@@ -340,3 +340,18 @@ table.t i.sw { display: inline-block; width: 11px; height: 11px; border-radius: 
 
 button.install { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
 button.install:hover { border-color: var(--accent); }
+
+/* ---------- the password door ---------- */
+html.locked body > *:not(#gate) { display: none !important; }
+.gate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--paper); }
+.gate-box { width: min(340px, 90vw); display: flex; flex-direction: column; align-items: stretch; gap: 10px; text-align: center; }
+.gate-box img { align-self: center; margin-bottom: 6px; }
+.gate-box h1 { font-family: var(--serif); font-weight: 500; font-size: 26px; margin: 0 0 14px; }
+.gate-box label { text-align: left; }
+.gate-box input { padding: 10px 12px; font-size: 16px; }
+.gate-box button { padding: 10px; font-size: 15px; }
+.gate-box.busy button { opacity: .6; }
+.gate-msg { min-height: 1.4em; margin: 2px 0 0; color: var(--err); font-size: 13px; }
+.gate-note { margin: 0; font-size: 12px; color: var(--ink3); }
+.gate-box.shake { animation: shake .35s; }
+@keyframes shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
