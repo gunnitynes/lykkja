@@ -12,10 +12,16 @@
   fetch('data/portfolio.json').then(r => r.json()).then(d => {
     patterns = d.patterns;
     const total = patterns.reduce((s, p) => s + p.fav, 0);
-    $('#stats').innerHTML = `<b>${patterns.length}</b> patterns in her Ravelry store · <b>${(Math.floor(total / 1000) * 1000).toLocaleString('en')}+</b> favourites`;
+    const cals = patterns.filter(p => /\bCAL\b/.test(p.title)).length;
+    $('#figures').innerHTML = [
+      [patterns.length, 'patterns on Ravelry'],
+      [`${Math.floor(total / 1000)}k`, 'favourites from makers'],
+      [cals, 'crochet-alongs'],
+    ].map(([n, l]) => `<div><dt>${n}</dt><dd>${l}</dd></div>`).join('');
     const pick = ['havana-afghan-cal', 'queen-cal', 'fiesta-cal'].map(s => patterns.find(p => p.slug === s)).filter(Boolean);
     while (pick.length < 3 && patterns[pick.length]) pick.push(patterns[pick.length]);
-    $('#heroPhotos').innerHTML = pick.map(p => `<a href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener" title="${esc(p.title)}"><img src="${esc(p.img)}" alt="${esc(p.title)}"></a>`).join('');
+    $('#heroPhotos').innerHTML = pick.map((p, i) => `<a class="ph${i}" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
+      <img src="${esc(p.img)}" alt="${esc(p.title)}"${i ? '' : ' fetchpriority="high"'}><span class="cap">${esc(p.title)}</span></a>`).join('');
     renderGrid();
     $('#vids').innerHTML = d.videos.map(v => `<a class="vid" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">
       <div class="th"><img src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy"><span class="play"></span></div>
@@ -25,14 +31,9 @@
     const q = $('#q').value.trim().toLowerCase();
     let list = patterns.filter(p => !q || p.title.toLowerCase().includes(q));
     if (sort === 'az') list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'is'));
-    // cards go across the columns in reading order, so the most loved come first
-    const n = Math.max(1, Math.min(4, Math.floor($('#grid').clientWidth / 250)));
-    const cols = Array.from({ length: n }, () => []);
-    list.forEach((p, i) => cols[i % n].push(`<a class="card" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
+    $('#grid').innerHTML = list.map(p => `<a class="card" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
       <div class="ph"><img src="${esc(p.img)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></div>
-      <div class="meta"><span class="t">${esc(p.title)}</span><span class="f">${p.fav.toLocaleString('en')}</span></div></a>`));
-    $('#grid').style.setProperty('--n', n);
-    $('#grid').innerHTML = cols.map(c => `<div class="col">${c.join('')}</div>`).join('');
+      <div class="meta"><span class="t">${esc(p.title)}</span><span class="f">${p.fav.toLocaleString('en')}</span></div></a>`).join('');
     $('#none').hidden = list.length > 0;
   }
   $('#q').addEventListener('input', renderGrid);
@@ -74,11 +75,7 @@
     requestAnimationFrame(step);
   }
   bandsIn();
-  let rz = 0, lastN = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => {
-    bands.forEach(b => drawBand(b));
-    const n = Math.max(1, Math.min(4, Math.floor($('#grid').clientWidth / 250)));
-    if (n !== lastN && patterns.length) { lastN = n; renderGrid(); }
-  }); });
+  let rz = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => bands.forEach(b => drawBand(b))); });
 
   // ---------------- the hidden door ----------------
   // A tap on HOME goes to the top. Holding it fills a ring; when the ring
