@@ -1,0 +1,23 @@
+# Every day: fetch her Ravelry store and YouTube channel; publish if anything changed.
+# Also runs from the website editor's "Check Ravelry now" button.
+name: Refresh patterns and videos
+on:
+  schedule:
+    - cron: '17 5,17 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: refresh
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/refresh_portfolio.py
+      - name: Publish if changed
+        run: |
+          if git diff --quiet -- data/portfolio.json; then echo "nothing new"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Refresh patterns and videos from Ravelry and YouTube" -- data/portfolio.json
+          git pull -q --rebase && git push -q

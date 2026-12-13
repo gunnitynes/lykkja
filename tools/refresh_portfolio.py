@@ -32,5 +32,8 @@ for e in re.findall(r'<entry>(.*?)</entry>', x, re.S):
     if '#' in t: continue  # skip the short clips
     videos.append({'id': re.search(r'<yt:videoId>(.*?)<', e).group(1), 'title': t.strip(),
                    'date': re.search(r'<published>(.*?)T', e).group(1)})
+old = json.load(open(os.path.join(ROOT, 'data', 'portfolio.json')))
+if len(patterns) < max(10, len(old['patterns']) // 2) or not videos:
+    raise SystemExit(f'refusing to write: only {len(patterns)} patterns / {len(videos)} videos came back (blocked?)')
 json.dump({'patterns': patterns, 'videos': videos[:6]}, open(os.path.join(ROOT, 'data', 'portfolio.json'), 'w'), ensure_ascii=False, indent=1)
 print(len(patterns), 'patterns,', len(videos[:6]), 'videos')
