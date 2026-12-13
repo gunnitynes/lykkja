@@ -1,0 +1,22 @@
+# The Christmas reveal: on 24 December the front page becomes findable in search engines.
+# (The studio and the editor stay hidden for good.) Can also be run by hand from the Actions tab.
+name: Reveal the front page to search engines
+on:
+  schedule:
+    - cron: '0 9 24 12 *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  reveal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove noindex from the front page, list the sitemap
+        run: |
+          sed -i '/<!-- r24 -->/d' index.html
+          grep -q '^Sitemap:' robots.txt || printf '\nSitemap: https://tinna.art/sitemap.xml\n' >> robots.txt
+          if git diff --quiet; then echo "already revealed"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -am "Merry Christmas: the front page is now findable" && git pull -q --rebase && git push -q
