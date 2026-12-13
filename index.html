@@ -6,9 +6,10 @@
 <meta name="robots" content="noindex">
 <title>Tinna — mosaic pattern studio</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d1b22'/%3E%3Cpath d='M8 8h4v4H8zM20 8h4v4h-4zM14 14h4v4h-4zM8 20h4v4H8zM20 20h4v4h-4z' fill='%2337c6c0'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="theme-color" content="#fbf8f3">
+<link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/app.css?v=1">
 </head>
 <body>
@@ -24,6 +25,7 @@
     <button id="btnRedo" class="icon" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
     <button id="btnPicture" class="ghost" title="Develop a design from a picture, then make the chart">Picture studio</button>
     <button id="btnNew" class="ghost">New</button>
+    <button id="btnInstall" class="install" title="Put Tinna on this computer: it gets its own icon and works without internet" hidden>Install Tinna</button>
     <button id="btnHelp" class="ghost" title="How it works">Help</button>
     <button id="btnExport" class="primary">Export</button>
   </div>
@@ -292,6 +294,11 @@
       <button id="xFabricPNG">Fabric picture PNG</button>
     </div>
   </section>
+  <section><h3>Tinna on your computer</h3>
+      <p>Press <b>Install Tinna</b> at the top (or the install icon at the right of the address bar in Edge or Chrome). Tinna gets its own icon on the desktop and in the Start menu and opens in its own window. It works without internet.</p>
+      <p>Your patterns are kept on this computer. Use <b>Back up everything</b> in “Your patterns” now and then, and keep the backup file somewhere safe, such as a USB stick or email.</p>
+      <p>When you're online, new versions arrive by themselves and open the next time you start Tinna.</p>
+    </section>
   <section><h3>The Check tab</h3>
       <p><b>Problems</b> are stitches that can't be crocheted as drawn. Most have a button that fixes them, and <b>Fix everything I can</b> fixes all of the mechanical ones at once (stacked DCs, DCs with nothing to go into, missing corner DCs).</p>
       <p><b>Design notes</b> aren't mistakes. They point to places where a design is <i>almost</i> even: nearly mirror-symmetric, or a repeat or side that nearly matches the others. You choose which side is right.</p>

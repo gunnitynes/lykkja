@@ -7,6 +7,7 @@ Design overlay-mosaic crochet charts, see the fabric, and get the written rows �
 - **Chart** — click to place X (DC), slanted DCs (/ // \ \\), DC 2tog (Ʌ) and 3tog (Ѧ). Repeats are drawn all at once; mirror draws the other half.
 - **Squares and stars in the round** — every round a ring, corners as chain spaces, the pink first-stitch box, and the written rounds (“Rnd. 4. CH 1, 1 DC, 3 SC, 2 CH, [3 SC, 1 DC, 1 SC, 1 DC, 3 SC, 2 CH] x 3, …”). Any number of sides.
 - **Paint the look** — paint the colours you want to see and the DCs are placed for you, always crochetable.
+- **Installable and offline** — install from Edge or Chrome (or the Install Tinna button) and it works without internet. `sw.js` keeps the offline copy: **run `python3 tools/stamp.py` before every push**, or installed copies won't update.
 - **Check & fix** — one-click fixes for anything that can't be crocheted, notes where a design is almost symmetric or a repeat almost matches, and proofreading of rows she rewrote herself.
 - **Picture studio** — start from a picture (or the chart, or a blank page), clean it up, mirror and repeat it, preview it as crocheted and as fabric, then make the chart.
 - **Preview** — the fabric front (mosaic) and back (stripes), any number of repeats.

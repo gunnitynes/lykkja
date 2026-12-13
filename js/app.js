@@ -1261,6 +1261,32 @@ async function boot() {
 }
 boot();
 
+// ---------------- install & offline ----------------
+// The offline copy (sw.js) is only used on the real site — on this machine's
+// test server it would hide fresh edits. Add ?offline to test it locally.
+const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+if ('serviceWorker' in navigator && (!local || /[?&]offline/.test(location.search))) {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(err => console.warn('offline copy not set up', err));
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (had) toast('Tinna has been updated — the new version opens next time you start it.', 5000);
+  });
+}
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installPrompt = e;
+  $('#btnInstall').hidden = false;
+});
+$('#btnInstall').onclick = async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  const { outcome } = await installPrompt.userChoice;
+  installPrompt = null;
+  $('#btnInstall').hidden = true;
+  if (outcome === 'accepted') toast('Tinna is installed — open it from its icon on the desktop or in the Start menu.', 6000);
+};
+window.addEventListener('appinstalled', () => { $('#btnInstall').hidden = true; });
+
 // for checking in the console
 window.lykkja = { S, M, writtenRows, act, openProject, zoomFit };
 void fmtSizes;

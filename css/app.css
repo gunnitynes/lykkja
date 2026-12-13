@@ -337,3 +337,6 @@ table.t i.sw { display: inline-block; width: 11px; height: 11px; border-radius: 
 .issues .note .lv { background: var(--accent); }
 .issues .fixes { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
 .issues .fixes button { padding: 2px 9px; font-size: 12px; border-radius: 6px; }
+
+button.install { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+button.install:hover { border-color: var(--accent); }
