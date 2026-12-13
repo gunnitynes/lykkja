@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Edit the website — Tinna</title>
+<link rel="icon" type="image/png" href="../site/favicon.png">
+<link rel="stylesheet" href="../studio/css/fonts.css">
+<link rel="stylesheet" href="edit.css">
+</head>
+<body>
+
+<div id="gate" class="gate" hidden>
+  <form id="gateForm" class="gate-box" autocomplete="off">
+    <img src="../site/logo.png" alt="" width="64" height="64">
+    <h1>Edit the website</h1>
+    <label for="gatePw">Password</label>
+    <input id="gatePw" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit">Open</button>
+    <p id="gateMsg" class="msg" role="alert"></p>
+    <p class="note">This computer will remember it.</p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header class="bar">
+    <a class="brand" href="../"><img src="../site/logo.png" alt="" width="32" height="32"><span>Tinna</span></a>
+    <span class="where">Website editor</span>
+    <div class="acts">
+      <a class="btn" href="../" target="_blank" rel="noopener">View the website</a>
+      <a class="btn" href="../studio/">Studio</a>
+      <button id="save" class="btn primary" disabled>Save to website</button>
+    </div>
+  </header>
+  <p id="status" class="status" role="status"></p>
+
+  <main>
+    <section class="panel">
+      <h2>Top of the page</h2>
+      <label>Small line above the name<input data-f="kicker"></label>
+      <div class="two">
+        <label>Name, large<input data-f="first"></label>
+        <label>Name, second line<input data-f="rest"></label>
+      </div>
+      <label>Introduction<textarea data-f="lead" rows="3"></textarea></label>
+    </section>
+
+    <section class="panel">
+      <h2>The three big photos</h2>
+      <p class="hint">Choose which patterns show at the top. The first one is the tall photo.</p>
+      <div class="picks" id="picks"></div>
+    </section>
+
+    <section class="panel">
+      <h2>About</h2>
+      <label>About text <span class="hint">— leave an empty line between paragraphs</span><textarea data-f="about" rows="9"></textarea></label>
+      <label>Heading above the videos<input data-f="videosTitle"></label>
+    </section>
+
+    <section class="panel">
+      <h2>Patterns</h2>
+      <p class="hint">New patterns from your Ravelry store appear here by themselves, twice a day. Click a pattern to hide it from the website (or show it again).</p>
+      <div class="pats" id="pats"></div>
+      <div class="row">
+        <button id="refresh" class="btn">Check Ravelry now</button>
+        <span id="refreshMsg" class="hint"></span>
+      </div>
+    </section>
+
+    <p class="foot"><button id="forget" class="link">Forget this computer</button></p>
+  </main>
+</div>
+
+<script type="module" src="edit.js"></script>
+</body>
+</html>

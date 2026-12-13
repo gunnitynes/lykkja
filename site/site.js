@@ -9,8 +9,13 @@
 
   // ---------------- patterns & videos ----------------
   let patterns = [], sort = 'fav';
-  fetch('data/portfolio.json').then(r => r.json()).then(d => {
-    patterns = d.patterns;
+  const fresh = u => fetch(`${u}?t=${Date.now() / 6e4 | 0}`).then(r => r.json());
+  Promise.all([fresh('data/portfolio.json'), fresh('data/site.json').catch(() => ({}))]).then(([d, t]) => {
+    // her own words (edited in the website editor)
+    document.querySelectorAll('[data-t]').forEach(el => { if (t[el.dataset.t]) el.textContent = t[el.dataset.t]; });
+    if (t.about) $('#aboutText').innerHTML = t.about.split(/\n\s*\n/).map(p => `<p>${esc(p.trim())}</p>`).join('');
+    const hidden = new Set(t.hidden || []);
+    patterns = d.patterns.filter(p => !hidden.has(p.slug));
     const total = patterns.reduce((s, p) => s + p.fav, 0);
     const cals = patterns.filter(p => /\bCAL\b/.test(p.title)).length;
     $('#figures').innerHTML = [
@@ -18,8 +23,8 @@
       [`${Math.floor(total / 1000)}k`, 'favourites from makers'],
       [cals, 'crochet-alongs'],
     ].map(([n, l]) => `<div><dt>${n}</dt><dd>${l}</dd></div>`).join('');
-    const pick = ['havana-afghan-cal', 'queen-cal', 'fiesta-cal'].map(s => patterns.find(p => p.slug === s)).filter(Boolean);
-    while (pick.length < 3 && patterns[pick.length]) pick.push(patterns[pick.length]);
+    const pick = (t.heroPicks || ['havana-afghan-cal', 'queen-cal', 'fiesta-cal']).map(s => patterns.find(p => p.slug === s)).filter(Boolean).slice(0, 3);
+    for (const p of patterns) { if (pick.length >= 3) break; if (!pick.includes(p)) pick.push(p); }
     $('#heroPhotos').innerHTML = pick.map((p, i) => `<a class="ph${i}" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
       <img src="${esc(p.img)}" alt="${esc(p.title)}"${i ? '' : ' fetchpriority="high"'}><span class="cap">${esc(p.title)}</span></a>`).join('');
     renderGrid();

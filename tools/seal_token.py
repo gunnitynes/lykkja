@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Seal a GitHub key for the website editor with the studio password.
+Writes data/admin.key.json: the key encrypted (AES-GCM, PBKDF2 600k), never the key itself.
+Nothing typed is shown; it publishes the sealed file. Run:  python3 tools/seal_token.py"""
+import base64, getpass, hashlib, json, os
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GATE = 'ad577c72321ca121c220b638feab526423dd75964485d0d813c2ca7d497adc45'
+token = getpass.getpass('GitHub key (paste, then Enter): ').strip()
+pw = getpass.getpass('Studio password: ')
+if hashlib.pbkdf2_hmac('sha256', pw.encode(), b'tinna-studio-v1', 200000).hex() != GATE:
+    raise SystemExit('That is not the studio password - nothing written.')
+salt, rounds, iv = 'tinna-edit-' + os.urandom(8).hex(), 600000, os.urandom(12)
+key = hashlib.pbkdf2_hmac('sha256', pw.encode(), salt.encode(), rounds)
+ct = AESGCM(key).encrypt(iv, token.encode(), None)
+b = lambda x: base64.b64encode(x).decode()
+json.dump({'salt': salt, 'rounds': rounds, 'iv': b(iv), 'ct': b(ct)}, open(os.path.join(ROOT, 'data', 'admin.key.json'), 'w'), indent=1)
+print('Sealed into data/admin.key.json - publishing...')
+import subprocess
+subprocess.run(['git', '-C', ROOT, 'add', 'data/admin.key.json'], check=True)
+subprocess.run(['git', '-C', ROOT, 'commit', '-q', '-m', 'Website editor: sealed saving key', '--', 'data/admin.key.json'], check=True)
+subprocess.run(['git', '-C', ROOT, 'pull', '-q', '--rebase'], check=True)
+subprocess.run(['git', '-C', ROOT, 'push', '-q'], check=True)
+print('Done. In a minute or two, tinna.art/edit/ can save.')
