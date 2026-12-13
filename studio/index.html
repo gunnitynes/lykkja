@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=1">
+<link rel="stylesheet" href="css/app.css?v=2">
 </head>
 <body>
 <header class="top">
@@ -28,6 +28,7 @@
     <button id="btnInstall" class="install" title="Put Tinna on this computer: it gets its own icon and works without internet" hidden>Install Tinna</button>
     <a class="ghost" href="../edit/" title="Change the words on your website">Website</a>
     <button id="btnHelp" class="ghost" title="How it works">Help</button>
+    <button id="btnMore" class="icon more" title="More" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
     <button id="btnExport" class="primary">Export</button>
   </div>
 </header>
@@ -229,6 +230,16 @@
   </aside>
 </main>
 
+<nav class="mnav" id="mnav" aria-label="Views">
+  <button data-v="chart" class="on">Chart</button>
+  <button data-v="preview">Preview</button>
+  <button data-v="written">Written</button>
+  <button data-v="colours">Colours</button>
+  <button data-v="pattern">Pattern</button>
+  <button data-v="size">Size</button>
+  <button data-v="check">Check <span class="count" id="mnavCheck"></span></button>
+</nav>
+
 <div class="menu" id="menu" hidden></div>
 
 <dialog id="dlgLibrary" class="dlg wide">
@@ -400,6 +411,10 @@
       <p class="hint">Painting follows the mirrors and repeats as you go. “Make the design match” copies the half you keep (and the first repeat, or the top side) onto the rest.</p>
     </div>
   </div>
+  <nav class="mnav" id="stMnav" aria-label="Views">
+    <button data-v="draw" class="on">Design</button>
+    <button data-v="settings">Picture &amp; settings</button>
+  </nav>
 </dialog>
 
 <dialog id="dlgHelp" class="dlg wide">

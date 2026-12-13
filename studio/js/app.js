@@ -247,13 +247,52 @@ function lineCells(a, b) {
 let stroke = null, pan = null;
 function evPos(e) { const rc = scroll.getBoundingClientRect(); return { mx: e.clientX - rc.left, my: e.clientY - rc.top }; }
 
+// touch: one finger draws (after a short wait, so a second finger can still make it a gesture);
+// two fingers move and pinch-zoom the chart
+const touches = new Map();
+let pending = null, pendingT = 0, gesture = null, gestureLock = false;
+const capture = id => { try { scroll.setPointerCapture(id); } catch {} };
+function firePending() {
+  clearTimeout(pendingT);
+  const p = pending; pending = null;
+  if (p) chartDown(p);
+}
+function twoPoints() {
+  const [a, b] = [...touches.values()];
+  return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+function startGesture() {
+  clearTimeout(pendingT); pending = null;
+  if (stroke) {
+    if (stroke.before) { restore(stroke.before); changedLight(); }
+    if (stroke.kind === 'sel') { S.sel = null; updateSelStatus(); draw(); }
+    stroke = null;
+  }
+  const q = twoPoints();
+  gesture = { d0: Math.max(q.d, 1), c0: S.cell, x: q.x, y: q.y };
+}
+function moveGesture() {
+  const q = twoPoints(), rc = scroll.getBoundingClientRect();
+  zoomTo(gesture.c0 * q.d / gesture.d0, q.x - rc.left, q.y - rc.top);
+  scroll.scrollLeft -= q.x - gesture.x; scroll.scrollTop -= q.y - gesture.y;
+  gesture.x = q.x; gesture.y = q.y;
+}
 scroll.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return chartDown(e);
+  e.preventDefault();
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size === 2) return startGesture();
+  if (touches.size > 2 || gestureLock) return;
+  pending = { clientX: e.clientX, clientY: e.clientY, button: 0, pointerId: e.pointerId, preventDefault() {} };
+  pendingT = setTimeout(firePending, 90);
+});
+function chartDown(e) {
   closeMenu();
   const { mx, my } = evPos(e);
   if (mx > scroll.clientWidth || my > scroll.clientHeight) return; // scrollbar
   if (e.button === 1 || (e.button === 0 && S.space)) {
     pan = { x: e.clientX, y: e.clientY, sx: scroll.scrollLeft, sy: scroll.scrollTop };
-    scroll.setPointerCapture(e.pointerId); e.preventDefault(); return;
+    capture(e.pointerId); e.preventDefault(); return;
   }
   if (e.button !== 0) return;
   const h = hitAt(mx, my);
@@ -268,7 +307,7 @@ scroll.addEventListener('pointerdown', e => {
     if (S.ghost) { placeGhost(); return; }
     stroke = { kind: 'sel', a: h };
     S.sel = { r0: h.r, r1: h.r, x0: h.x, x1: h.x };
-    scroll.setPointerCapture(e.pointerId); draw(); updateSelStatus(); return;
+    capture(e.pointerId); draw(); updateSelStatus(); return;
   }
   if (S.tool === 'fill') { act(() => floodFill(h.r, h.x, S.brush)); return; }
   if (S.tool === 'fp') {
@@ -287,9 +326,9 @@ scroll.addEventListener('pointerdown', e => {
   if (poly() && value && value !== M.SC && (h.r < 2 || M.isChain(p, h.r, h.x))) { showTip(h.r < 2 ? 'The first two rounds are plain — DCs start in round 3' : 'This is a corner chain space — DCs go on the sides'); }
   stroke = { kind: S.tool, value, last: h, lastPx: { mx, my }, before: snap() };
   applyAt(h);
-  scroll.setPointerCapture(e.pointerId);
+  capture(e.pointerId);
   changedLight();
-});
+}
 
 function applyAt(h) {
   if (h.r < 0 || h.r >= S.p.h || h.x < 0 || h.x >= M.count(S.p, h.r)) return;
@@ -304,6 +343,12 @@ function changedLight() {
 }
 
 scroll.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture) return moveGesture();
+    if (gestureLock) return;
+    if (pending && Math.hypot(e.clientX - pending.clientX, e.clientY - pending.clientY) > 5) firePending();
+  }
   const { mx, my } = evPos(e);
   if (pan) {
     scroll.scrollLeft = pan.sx - (e.clientX - pan.x);
@@ -349,8 +394,15 @@ function endStroke() {
   if (stroke.before && !sameSnap(stroke.before, snap())) { checkpoint(stroke.before); changed(); }
   stroke = null;
 }
-scroll.addEventListener('pointerup', endStroke);
-scroll.addEventListener('pointercancel', endStroke);
+function touchUp(e, cancel) {
+  if (e.pointerType !== 'touch') return;
+  if (pending && pending.pointerId === e.pointerId) { if (cancel) { clearTimeout(pendingT); pending = null; } else firePending(); }
+  touches.delete(e.pointerId);
+  if (gesture && touches.size < 2) { gesture = null; gestureLock = touches.size > 0; }
+  if (!touches.size) { gestureLock = false; if (S.hover) { S.hover = null; setTimeout(draw, 0); } }
+}
+scroll.addEventListener('pointerup', e => { touchUp(e); endStroke(); });
+scroll.addEventListener('pointercancel', e => { touchUp(e, true); endStroke(); });
 scroll.addEventListener('pointerleave', () => { if (!stroke && S.hover) { S.hover = null; draw(); $('#stHover').textContent = 'Point at the chart'; } });
 
 scroll.addEventListener('wheel', e => {
@@ -588,7 +640,7 @@ function setTab(t) {
 $$('#tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 function renderPanels() {
   syncBrushes();
-  $('#checkCount').textContent = S.issues.filter(i => i.level === 'error').length || '';
+  $('#checkCount').textContent = $('#mnavCheck').textContent = S.issues.filter(i => i.level === 'error').length || '';
   if (S.tab === 'preview') renderPreview();
   if (S.tab === 'written') renderWritten();
   if (S.tab === 'size') renderSize();
@@ -602,7 +654,7 @@ function updateIssuesPill() {
   pill.textContent = err ? `${err} problem${err > 1 ? 's' : ''}` : `${warn} to look at`;
   $('#checkCount').textContent = err || '';
 }
-$('#stIssues').onclick = () => setTab('check');
+$('#stIssues').onclick = () => { setTab('check'); showView('panel'); };
 
 // ----- preview
 const pv = { side: 'front', reps: null, tiles: 1, zoom: 1, last: null };
@@ -624,6 +676,7 @@ function renderPreview() {
 }
 $('#fabric').addEventListener('click', e => {
   if (!pv.last) return;
+  if (phone.matches) showView('chart');
   const rc = e.target.getBoundingClientRect();
   const s = pv.last.s, p = S.p;
   if (pv.last.poly) {
@@ -1290,3 +1343,31 @@ window.addEventListener('appinstalled', () => { $('#btnInstall').hidden = true; 
 // for checking in the console
 window.lykkja = { S, M, writtenRows, act, openProject, zoomFit };
 void fmtSizes;
+
+// ---------------- phone: one view at a time ----------------
+const phone = matchMedia('(max-width: 760px)');
+function showView(v) {
+  document.body.dataset.view = v;
+  $$('#mnav button').forEach(b => b.classList.toggle('on', b.dataset.v === (v === 'chart' ? 'chart' : S.tab)));
+  if (v === 'panel') renderPanels();
+}
+$$('#mnav button').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.v === 'chart') return showView('chart');
+  if (S.tab !== b.dataset.v) setTab(b.dataset.v);
+  showView('panel');
+}));
+showView('chart');
+// the buttons that do not fit the header go in the ⋯ menu
+$('#btnMore').addEventListener('click', e => {
+  const items = [...$$('.top-actions .ghost')].concat($('#btnInstall').hidden ? [] : [$('#btnInstall')]);
+  const r = e.currentTarget.getBoundingClientRect();
+  showMenu(items.map((b, i) => `<button data-more="${i}">${esc(b.textContent.trim())}</button>`).join(''), r.right - 210, r.bottom + 6);
+  menu.querySelectorAll('[data-more]').forEach(x => x.addEventListener('click', () => { closeMenu(); items[+x.dataset.more].click(); }));
+});
+// the picture studio on a phone: the design or its settings, one at a time
+$$('#stMnav button').forEach(b => b.addEventListener('click', () => {
+  $('#dlgStudio').dataset.view = b.dataset.v;
+  $$('#stMnav button').forEach(x => x.classList.toggle('on', x === b));
+  dispatchEvent(new Event('resize'));
+}));
+$('#dlgStudio').dataset.view = 'draw';

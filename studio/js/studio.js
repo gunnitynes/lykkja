@@ -442,7 +442,10 @@ export function initStudio({ getP, commit, toast }) {
     $('#stInfo').textContent = 'The fabric, as it will be crocheted.';
   }
   let raf = 0;
-  function changed() { T.solved = null; if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
+  function changed() {
+    T.solved = null; if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); });
+    $('#stUndo').disabled = !T.hist.length; $('#stRedo').disabled = !T.redo.length;
+  }
 
   // ---------------- pointer ----------------
   function hitAt(e) {
@@ -452,22 +455,66 @@ export function initStudio({ getP, commit, toast }) {
     return r >= 0 && r < q.h && x >= 0 && x < q.w ? { r, x } : null;
   }
   let drag = null;
+  // touch: one finger paints (after a short wait), two fingers move and pinch-zoom
+  const touches = new Map();
+  let pending = null, pendingT = 0, gesture = null, gestureLock = false;
+  const two = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  const firePending = () => { clearTimeout(pendingT); const p = pending; pending = null; if (p) cvDown(p); };
+  cv.style.touchAction = 'none';
   cv.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return cvDown(e);
+    e.preventDefault();
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      clearTimeout(pendingT); pending = null;
+      if (drag && drag.snapped0) { restore(T.hist.pop()); changed(); }
+      drag = null;
+      const q = two(); gesture = { d0: Math.max(q.d, 1), z0: T.zoom, x: q.x, y: q.y };
+      return;
+    }
+    if (touches.size > 2 || gestureLock) return;
+    pending = { clientX: e.clientX, clientY: e.clientY, button: 0, pointerId: e.pointerId };
+    pendingT = setTimeout(firePending, 90);
+  });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture) {
+      const q = two();
+      T.zoom = clamp(gesture.z0 * q.d / gesture.d0, 0.5, 8); draw();
+      stage.scrollLeft -= q.x - gesture.x; stage.scrollTop -= q.y - gesture.y;
+      gesture.x = q.x; gesture.y = q.y;
+      e.stopImmediatePropagation(); return;
+    }
+    if (gestureLock) { e.stopImmediatePropagation(); return; }
+    if (pending && Math.hypot(e.clientX - pending.clientX, e.clientY - pending.clientY) > 5) firePending();
+  });
+  const touchUp = (e, cancel) => {
+    if (e.pointerType !== 'touch') return;
+    if (pending && pending.pointerId === e.pointerId) { if (cancel) { clearTimeout(pendingT); pending = null; } else firePending(); }
+    touches.delete(e.pointerId);
+    if (gesture && touches.size < 2) { gesture = null; gestureLock = touches.size > 0; }
+    if (!touches.size) gestureLock = false;
+  };
+  cv.addEventListener('pointerup', e => touchUp(e)); cv.addEventListener('pointercancel', e => touchUp(e, true));
+  const capture = id => { try { cv.setPointerCapture(id); } catch {} };
+  function cvDown(e) {
     if (e.button !== 0) return;
     const h = hitAt(e);
     if (T.tool === 'move') {
       if (!T.img) { toast('Load a picture first'); return; }
       drag = { move: true, x: e.clientX, y: e.clientY, ox: T.pic.ox, oy: T.pic.oy, snapped: false };
-      cv.setPointerCapture(e.pointerId); return;
+      capture(e.pointerId); return;
     }
     if (!h) return;
     snap();
     if (T.tool === 'fill') { fill(h); T.edited = true; changed(); return; }
     if (T.tool === 'pick') { T.brush = T.want[h.r * T.q.w + h.x]; syncTools(); return; }
     drag = { last: h, lx: e.clientX, ly: e.clientY };
+    drag.snapped0 = true;
     paintAt(h); T.edited = true; changed();
-    cv.setPointerCapture(e.pointerId);
-  });
+    capture(e.pointerId);
+  }
   cv.addEventListener('pointermove', e => {
     if (!drag) return;
     if (drag.move) {
