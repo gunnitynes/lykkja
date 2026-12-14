@@ -44,8 +44,13 @@ export function chartSVG(p, o = {}) {
   const titleH = o.title ? c * 2 : 0;
   const leftCols = 1 + showStart, numW = c * 1.6;
   const cols = x1 - x0 + 1, rows = r1 - r0 + 1;
+  // Tinna's charts show the two foundation rows (not counted) under row 1
+  const found = o.foundation !== false && r0 === 0 && p.mode !== 'round' ? 2 : 0;
+  // and a bracket under the repeat: REPEAT THIS PART (n ST)
+  const rp = p.repeat, rxR = p.w - 1 - rp.pre, rxL = rxR - rp.size + 1; // the first repeat worked (rightmost)
+  const bracket = o.bracket !== false && rp.count > 1 && rxL >= x0 && rxR <= x1 && p.mode !== 'round';
   const W = leftCols * c + cols * c + showEnd * c + numW;
-  const H = titleH + rows * c + c * 1.2;
+  const H = titleH + (rows + found) * c + c * 1.2 + (bracket ? c * 1.5 : 0);
   const gx = leftCols * c;
   const yOf = r => titleH + (r1 - r) * c;
   const xOf = x => gx + (x - x0) * c;
@@ -70,12 +75,27 @@ export function chartSVG(p, o = {}) {
     if (showEnd) s += `<rect x="${ex}" y="${py}" width="${c}" height="${c}" fill="${yfill}"/>` + arrowSVG(ex, py, c, yink, -1);
     s += `<text x="${(ex + showEnd * c + numW / 2).toFixed(2)}" y="${(py + c * 0.72).toFixed(2)}" text-anchor="middle" font-family='${FONT}' font-size="${(c * 0.5).toFixed(2)}" fill="#111">${r + 1}</text>`;
   }
+  // foundation rows: 1 is A, all SC; 2 is B, all SC, covered where row 1 has a DC
+  for (let f = 0; f < found; f++) {
+    const py = titleH + (rows + found - 1 - f) * c;
+    const y = p.yarns[f % 2] || p.yarns[0];
+    const yfill = colored ? y.hex : '#fff';
+    s += `<rect x="0" y="${py}" width="${leftCols * c}" height="${c}" fill="${yfill}"/>`;
+    s += `<text x="${(leftCols * c / 2).toFixed(2)}" y="${(py + c * 0.7).toFixed(2)}" text-anchor="middle" font-family='${FONT}' font-size="${(c * 0.38).toFixed(2)}" fill="${colored ? inkFor(y.hex) : '#111'}">F${f + 1}</text>`;
+    for (let x = x0; x <= x1; x++) {
+      let yi = f % 2;
+      if (f === 1 && p.cells[x]) yi = p.rowYarn[0];
+      const fill = colored ? hex[yi] || '#fff' : '#fff';
+      if (fill.toLowerCase() !== '#fff' && fill.toLowerCase() !== '#ffffff') s += `<rect x="${xOf(x)}" y="${py}" width="${c}" height="${c}" fill="${fill}"/>`;
+    }
+    if (showEnd) s += `<rect x="${xOf(x1) + c}" y="${py}" width="${c}" height="${c}" fill="${yfill}"/>`;
+  }
   // grid
-  const top = titleH, bot = titleH + rows * c;
+  const top = titleH, bot = titleH + (rows + found) * c;
   let d = '';
   for (let i = 0; i <= leftCols + cols + showEnd; i++) { const X0 = i * c; d += `M${X0},${top}V${bot}`; }
   d += `M${W - numW + 0},${top}V${bot}M${W},${top}V${bot}`;
-  for (let j = 0; j <= rows; j++) { const Y = top + j * c; d += `M0,${Y}H${W}`; }
+  for (let j = 0; j <= rows + found; j++) { const Y = top + j * c; d += `M0,${Y}H${W}`; }
   s += `<path d="${d}" stroke="#222" stroke-width="${(c * 0.04).toFixed(2)}" fill="none"/>`;
   // thick repeat lines
   const { pre, size, count } = p.repeat;
@@ -86,6 +106,7 @@ export function chartSVG(p, o = {}) {
     t += `M${xOf(xb)},${top}V${bot}`;
   }
   t += `M0,${top}H${W}M0,${bot}H${W}`;
+  if (found) t += `M0,${top + rows * c}H${W}`; // thick line between row 1 and the foundation
   s += `<path d="${t}" stroke="#111" stroke-width="${(c * 0.14).toFixed(2)}" fill="none"/>`;
   // stitch numbers
   const every = o.every || 1;
@@ -93,6 +114,14 @@ export function chartSVG(p, o = {}) {
     const n = p.w - x;
     if (n % every && n !== 1) continue;
     s += `<text x="${(xOf(x) + c / 2).toFixed(2)}" y="${(bot + c * 0.8).toFixed(2)}" text-anchor="middle" font-family='${FONT}' font-size="${(c * 0.42).toFixed(2)}" fill="#111">${n}</text>`;
+  }
+  if (bracket) {
+    const bx0 = xOf(rxL), bx1 = xOf(rxR) + c, by = bot + c * 1.15, bh = c * 1.2;
+    s += `<rect x="${bx0}" y="${by.toFixed(2)}" width="${bx1 - bx0}" height="${bh.toFixed(2)}" fill="#fff" stroke="#111" stroke-width="${(c * 0.1).toFixed(2)}"/>`;
+    const long = `REPEAT THIS PART (${rp.size} ST) · ${rp.count} TIMES IN THE CHART`, mid = `REPEAT THIS PART (${rp.size} ST)`, short = `REPEAT (${rp.size} ST)`;
+    const fits = t => t.length * c * 0.42 * 0.62 < bx1 - bx0 - c * 0.4;
+    const label = fits(long) ? long : fits(mid) ? mid : short;
+    s += `<text x="${((bx0 + bx1) / 2).toFixed(2)}" y="${(by + bh * 0.68).toFixed(2)}" text-anchor="middle" font-family='${FONT}' font-weight="700" font-size="${(c * 0.42).toFixed(2)}" fill="#111">${label}</text>`;
   }
   s += '</svg>';
   return { svg: s, W, H };

@@ -1172,18 +1172,30 @@ $$('#nMode button').forEach(b => b.addEventListener('click', () => {
   if (pl) { $('#nSides').value = newMode === 'square' ? 4 : 6; $('#nS1').value = newMode === 'square' ? 3 : 1; }
   if (/^New (pattern|square|star)$/.test($('#nName').value)) $('#nName').value = newMode === 'square' ? 'New square' : newMode === 'star' ? 'New star' : 'New pattern';
 }));
+// start: a plain background (paint the pattern on), or stripes
+let newStart = 'plain';
+$$('#nStart button').forEach(b => b.addEventListener('click', () => {
+  newStart = b.dataset.v;
+  $$('#nStart button').forEach(x => x.classList.toggle('on', x === b));
+  $('#nStartHint').textContent = newStart === 'plain' ? 'One background colour: paint the pattern colour on with the Look tool, and the DCs are placed for you. Change both colours under Colours.' : 'The rows take turns, A and B, as stripes; you draw the DCs yourself with X.';
+}));
+function afterNew() {
+  if (newStart !== 'plain') { setTool('x'); return; }
+  S.colored = true; setTool('paint'); setBrush(1);
+  showTip('Paint your pattern colour on the background. The DCs are placed for you.');
+}
 $('#newForm').addEventListener('submit', async e => {
   if (e.submitter?.value !== 'ok') return;
   const n = id => Math.max(0, Math.round(+$(id).value || 0));
   await saveNow();
   if (newMode === 'square' || newMode === 'star') {
     const v = (id, lo, hi) => clamp(Math.round(+$(id).value || lo), lo, hi);
-    const q = M.newPoly({ name: $('#nName').value.trim() || 'New square', n: v('#nSides', 3, 12), s1: v('#nS1', 1, 9), rounds: v('#nRounds', 3, 80), first: $('#nFirst').value, startBefore: newMode === 'square' ? 4 : 3 });
-    openProject(q); saveNow(); return;
+    const q = M.newPoly({ name: $('#nName').value.trim() || 'New square', n: v('#nSides', 3, 12), s1: v('#nS1', 1, 9), rounds: v('#nRounds', 3, 80), first: $('#nFirst').value, startBefore: newMode === 'square' ? 4 : 3, plain: newStart === 'plain' });
+    openProject(q); afterNew(); saveNow(); return;
   }
-  const p = M.newProject({ name: $('#nName').value.trim() || 'New pattern', pre: n('#nPre'), size: Math.max(1, n('#nSize')), count: Math.max(1, n('#nCount')), post: n('#nPost'), rows: Math.max(2, n('#nRows')), mode: newMode });
+  const p = M.newProject({ name: $('#nName').value.trim() || 'New pattern', pre: n('#nPre'), size: Math.max(1, n('#nSize')), count: Math.max(1, n('#nCount')), post: n('#nPost'), rows: Math.max(2, n('#nRows')), mode: newMode, plain: newStart === 'plain' });
   if (newMode === 'round') p.border = false;
-  openProject(p); saveNow();
+  openProject(p); afterNew(); saveNow();
 });
 
 // ---------------- export ----------------

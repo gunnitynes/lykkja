@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=3">
+<link rel="stylesheet" href="css/app.css?v=4">
 </head>
 <body>
 <header class="top">
@@ -260,6 +260,8 @@
   <form method="dialog" id="newForm">
     <label class="row">Name <input id="nName" value="New pattern" required></label>
     <div class="seg wide four" id="nMode"><button type="button" data-v="flat" class="on">Worked flat</button><button type="button" data-v="round">Tube (in the round)</button><button type="button" data-v="square">Square</button><button type="button" data-v="star">Hexagon / star</button></div>
+    <div class="seg wide" id="nStart"><button type="button" data-v="plain" class="on">Plain background</button><button type="button" data-v="stripes">Stripes</button></div>
+    <p class="hint" id="nStartHint">One background colour: paint the pattern colour on with the Look tool, and the DCs are placed for you. Change both colours under Colours.</p>
     <div class="grid2" id="nPolyBox" hidden>
       <label>Rounds <input type="number" id="nRounds" value="16" min="3" max="80"></label>
       <label>First round <select id="nFirst"><option value="HDC">HDC</option><option value="SC">SC</option><option value="DC">DC</option></select></label>
@@ -425,7 +427,7 @@
       <p>Every row is one colour (the letter on the left). An empty box is a SC in the back loop; a symbol is a DC into the front loop two rows down. Row 1 is at the bottom and you read right to left, just like your patterns.</p>
       <p><b>Draw X</b> adds or removes DCs. <b>Slants</b> (/ // \ \\ Ʌ Ѧ) place slanted and together DCs. <b>Erase</b> turns a box back into SC.</p>
       <h3>Paint the look</h3>
-      <p>With <b>Look</b> and <b>Fill</b> you paint what the fabric should look like, in A or B — the app puts the X in the row above for you. Red boxes in the chart are stacked DCs that can't be worked; the <b>Check</b> tab lists them.</p>
+      <p>With <b>Look</b> and <b>Fill</b> you paint what the fabric should look like, in A or B — the app puts the X in the row above for you. A <b>New</b> pattern starts as a plain background (choose <i>Plain background</i>), so you just paint your pattern colour on; choose <i>Stripes</i> to start from plain A and B rows instead. Red boxes in the chart are stacked DCs that can't be worked; the <b>Check</b> tab lists them.</p>
       <h3>Repeats &amp; mirror</h3>
       <p>With <b>Repeats</b> on, drawing in one repeat draws in all of them. <b>Mirror</b> draws the other half of the motif for you, slants flipped.</p>
     </div>

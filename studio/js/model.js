@@ -65,7 +65,7 @@ export function uid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 }
 
-export function newProject({ name = 'Untitled pattern', pre = 1, size = 20, count = 3, post = 0, rows = 30, mode = 'flat' } = {}) {
+export function newProject({ name = 'Untitled pattern', pre = 1, size = 20, count = 3, post = 0, rows = 30, mode = 'flat', plain = false } = {}) {
   const w = pre + size * count + post;
   const p = {
     v: 1,
@@ -77,8 +77,8 @@ export function newProject({ name = 'Untitled pattern', pre = 1, size = 20, coun
     w, h: rows,
     cells: new Uint8Array(w * rows),
     yarns: [
-      { letter: 'A', name: 'Main colour', hex: PALETTE[0] },
-      { letter: 'B', name: 'Contrast colour', hex: PALETTE[1] },
+      { letter: 'A', name: plain ? 'Background' : 'Main colour', hex: PALETTE[0] },
+      { letter: 'B', name: plain ? 'Pattern' : 'Contrast colour', hex: PALETTE[1] },
     ],
     rowYarn: Array.from({ length: rows }, (_, r) => r % 2),
     repeat: { pre, size, count },
@@ -98,14 +98,23 @@ export function newProject({ name = 'Untitled pattern', pre = 1, size = 20, coun
     shape: 'grid',
     poly: { n: 4, s1: 3, chains: 2, first: 'HDC', startBefore: 4, noCh: {}, join: {} },
   };
+  if (plain) startPlain(p);
+  return p;
+}
+
+// Start from one plain background colour, the way Tinna's charts look before
+// the pattern is drawn: every A row is all DCs, so it covers the B row below.
+// Then she paints the pattern colour on with the Look tool.
+export function startPlain(p) {
+  solveLook(p, new Uint8Array(p.w * p.h));
   return p;
 }
 
 export const POLY_END = '. Skip the chain stitch and join with a SS using color {next} in the back loop of the first {first} of the round.';
 
 // A square / hexagon / any polygon worked from the centre.
-export function newPoly({ name = 'Untitled square', n = 4, s1 = 3, rounds = 16, chains = 2, first = 'HDC', startBefore = 4 } = {}) {
-  const p = newProject({ name, pre: 0, size: 1, count: 1, rows: rounds, mode: 'round' });
+export function newPoly({ name = 'Untitled square', n = 4, s1 = 3, rounds = 16, chains = 2, first = 'HDC', startBefore = 4, plain = false } = {}) {
+  const p = newProject({ name, pre: 0, size: 1, count: 1, rows: rounds, mode: 'round', plain });
   p.shape = 'poly';
   p.poly = { n, s1, chains, first, startBefore, noCh: {}, join: {} };
   p.border = false;
@@ -115,6 +124,7 @@ export function newPoly({ name = 'Untitled square', n = 4, s1 = 3, rounds = 16, 
   p.wording.colorEveryRow = false;
   p.w = maxCount(p);
   p.cells = new Uint8Array(p.w * p.h);
+  if (plain) startPlain(p);
   return p;
 }
 
