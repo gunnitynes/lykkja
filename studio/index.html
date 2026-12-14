@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=5">
+<link rel="stylesheet" href="css/app.css?v=8">
 </head>
 <body>
 <header class="top">
@@ -23,6 +23,7 @@
   <div class="top-actions">
     <button id="btnUndo" class="icon" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
     <button id="btnRedo" class="icon" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <button id="btnPhoto" class="ghost" title="Take or choose a photo and get pattern ideas from it">From a photo</button>
     <button id="btnPicture" class="ghost" title="Develop a design from a picture, then make the chart">Picture studio</button>
     <button id="btnNew" class="ghost">New</button>
     <button id="btnInstall" class="install" title="Put Tinna on this computer: it gets its own icon and works without internet" hidden>Install Tinna</button>
@@ -273,6 +274,7 @@
     <label class="row">Name <input id="nName" value="New pattern" required></label>
     <div class="seg wide four" id="nMode"><button type="button" data-v="flat" class="on">Worked flat</button><button type="button" data-v="round">Tube (in the round)</button><button type="button" data-v="square">Square</button><button type="button" data-v="star">Hexagon / star</button></div>
     <div class="seg wide" id="nStart"><button type="button" data-v="plain" class="on">Plain background</button><button type="button" data-v="stripes">Stripes</button></div>
+    <button type="button" id="nPhoto" class="ph-newbtn"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg><span><b>Start from a photo</b><small>Take one, or choose one — get eight ideas to pick from</small></span></button>
     <p class="hint" id="nStartHint">One background colour: paint the pattern colour on with the Look tool, and the DCs are placed for you. Change both colours under Colours.</p>
     <div class="grid2" id="nPolyBox" hidden>
       <label>Rounds <input type="number" id="nRounds" value="16" min="3" max="80"></label>
@@ -343,6 +345,27 @@
       <button id="xProject">Save pattern file</button>
     </div>
   </section>
+</dialog>
+
+<dialog id="dlgPhoto" class="dlg photo">
+  <header><h2>Pattern from a photo</h2><button class="close" data-close>×</button></header>
+  <input type="file" id="phFile" accept="image/*" hidden>
+  <div id="phEmpty" class="ph-empty">
+    <button id="phTake" class="ph-take"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg><b>Take or choose a photo</b><small>A leaf, tiles, a window, a drawing — anything with clear shapes. You get eight ideas, each ready to crochet.</small></button>
+  </div>
+  <div id="phMain" class="ph-main" hidden>
+    <div class="ph-top">
+      <div class="ph-photo"><canvas id="phCanvas"></canvas><small>Tap the photo to choose the middle</small></div>
+      <div class="ph-ctl">
+        <label><span>Stitches wide: <b id="phWv">48</b></span><input type="range" id="phW" min="20" max="120" step="2" value="48"></label>
+        <label>Zoom in <input type="range" id="phZ" min="1" max="4" step="0.05" value="1"></label>
+        <div class="seg wide" id="phCol"><button data-v="mine" class="on">My colours</button><button data-v="photo">Photo’s colours</button></div>
+        <div class="ph-row"><button id="phSwap" class="sm">Swap colours</button><button id="phOther" class="sm">Other photo</button></div>
+      </div>
+    </div>
+    <div class="ph-grid" id="phGrid"></div>
+  </div>
+  <footer class="ph-foot" id="phFoot" hidden><span id="phPick"></span><button id="phTune" title="Open it in the picture studio to paint on it">Fine-tune</button><button id="phMake" class="primary">Make the pattern</button></footer>
 </dialog>
 
 <dialog id="dlgStudio" class="studio">
@@ -440,6 +463,8 @@
       <p><b>Draw X</b> adds or removes DCs. <b>Slants</b> (/ // \ \\ Ʌ Ѧ) place slanted and together DCs. <b>Erase</b> turns a box back into SC.</p>
       <h3>Paint the look</h3>
       <p>With <b>Look</b> and <b>Fill</b> you paint what the fabric should look like, in A or B — the app puts the X in the row above for you. A <b>New</b> pattern starts as a plain background (choose <i>Plain background</i>), so you just paint your pattern colour on; choose <i>Stripes</i> to start from plain A and B rows instead. Red boxes in the chart are stacked DCs that can't be worked; the <b>Check</b> tab lists them.</p>
+      <h3>From a photo</h3>
+      <p><b>From a photo</b> (or <i>Start from a photo</i> under New) takes or opens a photo and shows eight ideas at once: shapes, detail, outline, simple, mirrored, kaleidoscope and two border repeats. Each is already crochetable. Tap the photo to choose the middle, slide for more or fewer stitches, try the photo's own colours, then <b>Make the pattern</b> — or <b>Fine-tune</b> to paint on it in the picture studio.</p>
       <h3>Sizes, lines &amp; frame</h3>
       <p>Under <b>Pattern</b>: <b>Length per size</b> lets bigger sizes work a block of rows again (“size 2: rows 15–46 once more”); it is written into the pattern and marked by a purple bracket by the row numbers. Right-click a row for a <b>thick line</b> above it, and select rows and right-click to repeat them for bigger sizes. <b>Border frame</b> adds pattern-colour stripes up both sides.</p>
       <h3>Repeats &amp; mirror</h3>

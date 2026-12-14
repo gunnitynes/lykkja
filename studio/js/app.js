@@ -7,6 +7,7 @@ import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes, proofread, le
 import * as EX from './export.js';
 import * as DB from './store.js';
 import { initStudio } from './studio.js';
+import { initPhoto } from './photo.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1306,6 +1307,23 @@ const studio = initStudio({
   },
 });
 $('#btnPicture').onclick = () => studio.open();
+
+// ---------------- pattern from a photo ----------------
+const photo = initPhoto({
+  getP: () => S.p,
+  toast,
+  async make(p, tune, idea) {
+    await saveNow();
+    p.name = `${idea.name} from a photo`;
+    openProject(p);
+    setTool('paint'); setBrush(1);
+    await saveNow();
+    if (tune) studio.open();
+    else toast(p.simplified ? `${p.w} st × ${p.h} rows. ${p.simplified} stitch${p.simplified > 1 ? 'es were' : ' was'} simplified so every DC can be worked.` : `${p.w} st × ${p.h} rows — every DC can be worked.`, 3600);
+  },
+});
+$('#btnPhoto').onclick = () => photo.open();
+$('#nPhoto').onclick = () => { $('#dlgNew').close(); photo.open(); };
 function openPicture(file) { studio.open(file); }
 
 // ---------------- misc ----------------
