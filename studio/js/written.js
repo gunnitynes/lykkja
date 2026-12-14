@@ -59,6 +59,33 @@ function merge(tokens) {
   return out;
 }
 
+// How long each size is worked: "Size 2: work rows 1–46, then rows 15–46
+// 1 more time, then rows 47–80 (112 rows)."
+export function lengthPlan(p) {
+  const plans = (p.rowPlan || []).filter(q => q.extra.some(n => n > 0) && q.r1 < p.h).sort((a, b) => a.r1 - b.r1 || a.r0 - b.r0);
+  if (!plans.length) return [];
+  const round = p.mode === 'round', word = round ? 'rounds' : 'rows';
+  const sizes = String(p.sizes || '').split(/[,;/ ]+/).map(s => s.trim()).filter(Boolean);
+  const n = Math.max(sizes.length, ...plans.map(q => q.extra.length));
+  const times = k => k === 1 ? '1 more time' : `${k} more times`;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const parts = []; let from = 0, total = p.h;
+    for (const q of plans) {
+      const k = q.extra[i] || 0;
+      if (!k) continue;
+      if (from <= q.r1) parts.push(`${word} ${from + 1}–${q.r1 + 1}`);
+      parts.push(`${word} ${q.r0 + 1}–${q.r1 + 1} ${times(k)}`);
+      from = q.r1 + 1; total += (q.r1 - q.r0 + 1) * k;
+    }
+    const name = `Size ${i + 1}${sizes[i] ? ` (${sizes[i]} repeats)` : ''}`;
+    if (!parts.length) { out.push(`${name}: work the chart as it is, ${word} 1–${p.h}.`); continue; }
+    if (from < p.h) parts.push(`${word} ${from + 1}–${p.h}`);
+    out.push(`${name}: work ${parts.join(', then ')} (${total} ${word} in all).`);
+  }
+  return out;
+}
+
 export function fmtSizes(str) {
   const list = String(str || '').split(/[,;/ ]+/).map(s => s.trim()).filter(Boolean);
   if (!list.length) return '';
@@ -412,6 +439,7 @@ export function summary(p) {
   lines.push(`The chart shows ${count} repeat${count > 1 ? 's' : ''}: ${p.w + (p.border && !round ? 2 : 0)} stitches and ${p.h} ${round ? 'rounds' : 'rows'}.`);
   const sz = fmtSizes(p.sizes);
   if (sz) lines.push(`Repeats per size: ${sz}.`);
+  lines.push(...lengthPlan(p));
   return lines;
 }
 

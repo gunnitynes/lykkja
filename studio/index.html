@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=4">
+<link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body>
 <header class="top">
@@ -195,6 +195,18 @@
       <h3>Sizes</h3>
       <label class="row">Repeats per size <input id="pSizes" placeholder="e.g. 27, 31, 35"></label>
       <p class="hint">Written as “[…] x 27 (31) 35”. Leave empty for “x repeats as needed”.</p>
+      <div id="planBox">
+      <h3>Length per size</h3>
+      <div id="planList"></div>
+      <button id="planAdd" class="sm">+ Rows to work again in bigger sizes</button>
+      <p class="hint">Like “size 2: after row 46, work rows 15–46 once more”. Give the extra times for each size, e.g. <i>0, 1, 2</i>. Repeat an even number of rows so the colours keep taking turns. You can also select rows on the chart and right-click.</p>
+      </div>
+      <div id="frameBox">
+      <h3>Border frame</h3>
+      <div class="frame-row"><select id="frStripes"><option value="1">1 stripe</option><option value="2">2 stripes</option><option value="3" selected>3 stripes</option></select>
+      <button id="frAdd" class="sm">Add frame</button><button id="frDel" class="sm" hidden>Remove frame</button></div>
+      <p class="hint" id="frHint">Stripes of the pattern colour up both sides, like the optional border on Montana: 2 extra stitches per stripe at each end, worked as FPDC.</p>
+      </div>
       <h3>Front post DCs</h3>
       <select id="pFP" class="wide">
         <option value="auto">FPDC around a lone DC; DC into a DC wall (Arabia)</option>
@@ -428,6 +440,8 @@
       <p><b>Draw X</b> adds or removes DCs. <b>Slants</b> (/ // \ \\ Ʌ Ѧ) place slanted and together DCs. <b>Erase</b> turns a box back into SC.</p>
       <h3>Paint the look</h3>
       <p>With <b>Look</b> and <b>Fill</b> you paint what the fabric should look like, in A or B — the app puts the X in the row above for you. A <b>New</b> pattern starts as a plain background (choose <i>Plain background</i>), so you just paint your pattern colour on; choose <i>Stripes</i> to start from plain A and B rows instead. Red boxes in the chart are stacked DCs that can't be worked; the <b>Check</b> tab lists them.</p>
+      <h3>Sizes, lines &amp; frame</h3>
+      <p>Under <b>Pattern</b>: <b>Length per size</b> lets bigger sizes work a block of rows again (“size 2: rows 15–46 once more”); it is written into the pattern and marked by a purple bracket by the row numbers. Right-click a row for a <b>thick line</b> above it, and select rows and right-click to repeat them for bigger sizes. <b>Border frame</b> adds pattern-colour stripes up both sides.</p>
       <h3>Repeats &amp; mirror</h3>
       <p>With <b>Repeats</b> on, drawing in one repeat draws in all of them. <b>Mirror</b> draws the other half of the motif for you, slants flipped.</p>
     </div>

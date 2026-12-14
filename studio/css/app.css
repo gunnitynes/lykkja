@@ -430,3 +430,15 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
   .studio[data-view=settings] .st-centre, .studio[data-view=settings] .st-tools { display: none; }
   .studio .mnav { display: flex; }
 }
+
+/* length per size + border frame */
+.plan { display: flex; gap: 6px; align-items: flex-end; margin: 6px 0; }
+.plan label { font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+.plan label input { width: 58px; }
+.plan label.grow { flex: 1; }
+.plan label.grow input { width: 100%; }
+.plan .x { border: 0; background: none; font-size: 18px; line-height: 1; padding: 4px 6px; cursor: pointer; color: var(--muted, #888); }
+.plan-out { background: rgba(122, 79, 214, 0.07); border-left: 3px solid #7a4fd6; padding: 6px 10px; margin: 8px 0; font-size: 12.5px; }
+.plan-out p { margin: 3px 0; }
+.frame-row { display: flex; gap: 8px; align-items: center; }
+.frame-row select { width: auto; }

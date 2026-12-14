@@ -3,7 +3,7 @@ import * as M from './model.js';
 import { drawEditor, hit, geometry } from './chart.js';
 import { drawFabric, thumb, columns } from './fabric.js';
 import { drawPolyEditor, polyEditorHit, polyBox, drawPolyFabric, polyFabricHit, polyThumb, cellCentres } from './poly.js';
-import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes, proofread } from './written.js';
+import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes, proofread, lengthPlan } from './written.js';
 import * as EX from './export.js';
 import * as DB from './store.js';
 import { initStudio } from './studio.js';
@@ -31,10 +31,12 @@ function snap() {
     w: p.w, h: p.h, cells: p.cells.slice(), rowYarn: [...p.rowYarn], repeat: { ...p.repeat }, yarns: deep(p.yarns),
     notes: { ...p.notes }, overrides: deep(p.overrides), fpOv: deep(p.fpOv || {}), border: p.border, mode: p.mode,
     sizes: p.sizes, fpdc: p.fpdc,
+    lines: { ...(p.lines || {}) }, rowPlan: deep(p.rowPlan || []), frame: p.frame ? { ...p.frame } : null,
   };
 }
 function restore(s) {
   Object.assign(S.p, deep({ ...s, cells: null }), { cells: s.cells.slice(), rowYarn: [...s.rowYarn] });
+  if (!S.p.frame) delete S.p.frame;
 }
 function sameSnap(a, b) {
   if (a.w !== b.w || a.h !== b.h || a.cells.length !== b.cells.length) return false;
@@ -537,6 +539,9 @@ function openRowMenu(r, x, y) {
     <button data-m="dup">Duplicate rows ${pair + 1}–${pair + 2}</button>
     ${sel ? `<button data-m="dupsel">Duplicate selected rows ${sel.r0 + 1}–${sel.r1 + 1}</button>` : ''}
     <hr>
+    <button data-m="line">${S.p.lines && S.p.lines[r + 1] ? '✓ ' : ''}Thick line above row ${r + 1}</button>
+    ${sel ? `<button data-m="plan">Work rows ${sel.r0 + 1}–${sel.r1 + 1} again in bigger sizes</button>` : ''}
+    <hr>
     <button data-m="del1">Delete row ${r + 1}</button>
     <button data-m="del2">Delete rows ${pair + 1}–${pair + 2}</button>
     ${sel ? `<button data-m="delsel">Delete selected rows ${sel.r0 + 1}–${sel.r1 + 1}</button>` : ''}
@@ -553,6 +558,8 @@ menu.addEventListener('click', e => {
   }
   const r = +menu.dataset.row, pair = r - (r % 2), sel = S.sel;
   if (b.dataset.m === 'setrow') { closeMenu(); setRow(r, true); return; }
+  if (b.dataset.m === 'line') { act(() => M.toggleLine(p, r + 1)); closeMenu(); return; }
+  if (b.dataset.m === 'plan') { act(() => M.addPlan(p, sel.r0, sel.r1), true); closeMenu(); setTab('pattern'); $('#planBox').scrollIntoView({ block: 'center' }); return; }
   const pm = { chains: q => { delete q.noCh[r]; }, nochains: q => { q.noCh[r] = 1; }, joinst: q => { delete q.join[r]; }, joinch: q => { q.join[r] = 'ch'; } }[b.dataset.m];
   if (pm) { act(() => pm(p.poly), true); closeMenu(); return; }
   act(() => {
@@ -891,7 +898,50 @@ function fillPatternForm() {
   $('#pSizes').value = p.sizes || '';
   $('#pFP').value = p.fpdc;
   renderLayoutPic();
+  renderPlans();
+  const flat = !M.isPoly(p) && p.mode !== 'round';
+  $('#frameBox').hidden = !flat;
+  $('#frAdd').textContent = p.frame ? 'Change frame' : 'Add frame';
+  $('#frDel').hidden = !p.frame;
+  if (p.frame) $('#frStripes').value = p.frame.stripes;
 }
+function renderPlans() {
+  const p = S.p, plans = p.rowPlan || [];
+  const word = p.mode === 'round' ? 'Rounds' : 'Rows';
+  $('#planList').innerHTML = plans.map((q, i) => `<div class="plan" data-i="${i}">
+    <label>${word} <input type="number" data-k="r0" min="1" max="${p.h}" value="${q.r0 + 1}"></label>
+    <label>to <input type="number" data-k="r1" min="1" max="${p.h}" value="${q.r1 + 1}"></label>
+    <label class="grow">extra times per size <input data-k="extra" value="${q.extra.join(', ')}"></label>
+    <button class="x" data-del="${i}" title="Remove">×</button></div>`).join('');
+  const lines = lengthPlan(p);
+  if (lines.length) $('#planList').insertAdjacentHTML('beforeend', `<div class="plan-out">${lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>`);
+}
+$('#planList').addEventListener('change', e => {
+  const row = e.target.closest('.plan'); if (!row) return;
+  const q = S.p.rowPlan[+row.dataset.i], k = e.target.dataset.k;
+  act(() => {
+    if (k === 'extra') q.extra = e.target.value.split(/[,;/ ]+/).filter(Boolean).map(v => clamp(Math.round(+v || 0), 0, 50));
+    else q[k] = clamp(Math.round(+e.target.value || 1), 1, S.p.h) - 1;
+    if (q.r1 < q.r0) [q.r0, q.r1] = [q.r1, q.r0];
+  }, true);
+});
+$('#planList').addEventListener('click', e => {
+  const d = e.target.closest('[data-del]'); if (!d) return;
+  act(() => { S.p.rowPlan.splice(+d.dataset.del, 1); }, true);
+});
+$('#planAdd').onclick = () => {
+  const p = S.p, sel = S.sel && S.sel.r1 > S.sel.r0 ? S.sel : null;
+  const r0 = sel ? sel.r0 : Math.min(p.h - 1, Math.max(0, Math.floor(p.h / 2) - (Math.floor(p.h / 2) % 2)));
+  const r1 = sel ? sel.r1 : Math.min(p.h - 1, r0 + 1);
+  act(() => M.addPlan(p, r0, r1), true);
+};
+$('#frAdd').onclick = () => {
+  const n = +$('#frStripes').value;
+  act(() => M.addFrame(S.p, n), true);
+  zoomFit();
+  toast(`Frame added: ${S.p.frame ? S.p.frame.k : 0} stitches at each end, ${S.p.w} in all`);
+};
+$('#frDel').onclick = () => { act(() => M.removeFrame(S.p), true); zoomFit(); toast('Frame removed'); };
 function renderLayoutPic() {
   const pre = +$('#pPre').value || 0, size = +$('#pSize').value || 1, count = +$('#pCount').value || 1, post = +$('#pPost').value || 0;
   const tot = pre + size * count + post;
@@ -955,10 +1005,11 @@ function renderSize() {
   const cm = (n, per) => per ? (n / per * 10) : 0;
   const inch = v => (v / 2.54).toFixed(1);
   const hCm = cm(p.h, g.rows);
+  const nS = Math.max(list.length, M.sizeCount(p)), rowsOf = i => M.rowsForSize(p, i);
   $('#sizeOut').innerHTML = `<table class="t"><tr><th>${sizes.length ? 'Size' : ''}</th><th>Repeats</th><th>Stitches</th><th>Width</th><th>Height (chart)</th></tr>
-    ${list.map((n, i) => {
-      const st = extra + p.repeat.size * n, w = cm(st, g.st);
-      return `<tr><td>${sizes.length ? i + 1 : 'Chart'}</td><td>${n}</td><td>${st}</td><td>${w.toFixed(1)} cm · ${inch(w)}″</td><td>${hCm.toFixed(1)} cm · ${inch(hCm)}″</td></tr>`;
+    ${Array.from({ length: nS }, (_, i) => list[i] ?? list[list.length - 1]).map((n, i) => {
+      const st = extra + p.repeat.size * n, w = cm(st, g.st), hh = cm(rowsOf(i), g.rows);
+      return `<tr><td>${nS > 1 ? i + 1 : 'Chart'}</td><td>${n}</td><td>${st}</td><td>${w.toFixed(1)} cm · ${inch(w)}″</td><td>${hh.toFixed(1)} cm · ${inch(hh)}″${rowsOf(i) !== p.h ? ` · ${rowsOf(i)} rows` : ''}</td></tr>`;
     }).join('')}</table>`;
   const st = M.stats(p), yc = p.yarnCalc;
   const scale = n => (extra + p.repeat.size * n) / (p.w + (p.border && flat ? 2 : 0));
@@ -966,8 +1017,8 @@ function renderSize() {
     ${p.yarns.map((y, i) => {
       const s = st[i]; if (!s.rows) return '';
       const m = (s.sc * yc.scCm + s.dc * yc.dcCm + s.rows * 2 * yc.tailCm) / 100;
-      const per = list.map(n => {
-        const mm = (s.sc * yc.scCm + s.dc * yc.dcCm) / 100 * scale(n) + s.rows * 2 * yc.tailCm / 100;
+      const per = Array.from({ length: nS }, (_, i) => [list[i] ?? list[list.length - 1], rowsOf(i) / p.h]).map(([n, long]) => {
+        const mm = ((s.sc * yc.scCm + s.dc * yc.dcCm) / 100 * scale(n) + s.rows * 2 * yc.tailCm / 100) * long;
         return `${Math.ceil(mm / yc.mPerBall)} · ${Math.round(mm / yc.mPerBall * yc.gPerBall)} g`;
       }).join('<br>');
       return `<tr><td><i class="sw" style="background:${y.hex}"></i>${esc(y.letter)} ${esc(y.name)}</td><td>${s.rows}</td><td>${s.sc}</td><td>${s.dc}</td><td>${Math.round(m)}</td><td>${per}</td></tr>`;

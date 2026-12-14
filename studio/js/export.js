@@ -106,6 +106,7 @@ export function chartSVG(p, o = {}) {
     t += `M${xOf(xb)},${top}V${bot}`;
   }
   t += `M0,${top}H${W}M0,${bot}H${W}`;
+  for (const k of Object.keys(p.lines || {})) { const u = +k; if (u - 1 >= r0 && u <= r1) t += `M0,${yOf(u - 1)}H${W - numW}`; }
   if (found) t += `M0,${top + rows * c}H${W}`; // thick line between row 1 and the foundation
   s += `<path d="${t}" stroke="#111" stroke-width="${(c * 0.14).toFixed(2)}" fill="none"/>`;
   // stitch numbers

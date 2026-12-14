@@ -52,7 +52,7 @@ function arrow(ctx, px, py, c, ink, dir) { // dir -1 = ↖, +1 = ↗
 // ---- Editor geometry ----
 export function geometry(p, c) {
   const gl = c * (p.border && p.mode !== 'round' ? 2 : 1);   // letter + end border
-  const gr = c * (p.border && p.mode !== 'round' ? 1 : 0) + Math.max(c * 1.8, 30); // begin border + number
+  const gr = c * (p.border && p.mode !== 'round' ? 1 : 0) + Math.max(c * 1.8, 30) + ((p.rowPlan || []).length ? 8 : 0); // begin border + number
   const gb = Math.max(c, 18);                                // stitch numbers
   return { c, gl, gr, gb, W: gl + p.w * c + gr, H: p.h * c + gb };
 }
@@ -130,6 +130,13 @@ export function drawEditor(ctx, p, c, view, o) {
     if (x < x0 || x > x1 + 1) continue;
     const px = Math.round(cellX(x));
     ctx.moveTo(px, cellY(r1)); ctx.lineTo(px, cellY(r0) + c);
+  }
+  // section lines: a thick line above row n
+  for (const k of Object.keys(p.lines || {})) {
+    const u = +k; // 0-based row above the line
+    if (u - 1 < r0 || u > r1) continue;
+    const py = Math.round(cellY(u) + c);
+    ctx.moveTo(cellX(x0), py); ctx.lineTo(cellX(x1) + c, py);
   }
   ctx.stroke();
   // issues
@@ -218,6 +225,14 @@ export function drawEditor(ctx, p, c, view, o) {
     ctx.moveTo(Math.round(gx) + 0.5, cellY(r1)); ctx.lineTo(Math.round(gx) + 0.5, cellY(r0) + c);
   }
   ctx.stroke();
+  // rows worked again in bigger sizes: a bracket at the far right of the numbers
+  if (o.plans !== false) for (const q of p.rowPlan || []) {
+    if (!q.extra.some(n => n > 0) || q.r1 < r0 || q.r0 > r1) continue;
+    const a = Math.max(q.r0, r0), b = Math.min(q.r1, r1);
+    const bx = areaR + g.gr - 4, top = cellY(b) + 2, bot = cellY(a) + c - 2;
+    ctx.strokeStyle = '#7a4fd6'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx - 5, top); ctx.lineTo(bx, top); ctx.lineTo(bx, bot); ctx.lineTo(bx - 5, bot); ctx.stroke();
+  }
   ctx.restore();
 
   // stitch numbers along the bottom

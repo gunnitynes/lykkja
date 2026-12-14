@@ -97,6 +97,8 @@ export function newProject({ name = 'Untitled pattern', pre = 1, size = 20, coun
     mirror: false,
     shape: 'grid',
     poly: { n: 4, s1: 3, chains: 2, first: 'HDC', startBefore: 4, noCh: {}, join: {} },
+    lines: {},
+    rowPlan: [],
   };
   if (plain) startPlain(p);
   return p;
@@ -396,6 +398,7 @@ export function check(p) {
       }
     }
   }
+  planIssues(p, add);
   const order = { error: 0, warn: 1, info: 2 };
   out.sort((a, b) => order[a.level] - order[b.level] || a.r - b.r || b.x - a.x);
   return out;
@@ -658,6 +661,9 @@ export function relayout(p, { pre, size, count, postN, rows }) {
   p.fpOv = {};
   for (const k of Object.keys(p.notes)) if (+k >= rows) delete p.notes[k];
   for (const k of Object.keys(p.overrides)) if (+k >= rows) delete p.overrides[k];
+  for (const k of Object.keys(p.lines || {})) if (+k >= rows) delete p.lines[k];
+  p.rowPlan = (p.rowPlan || []).filter(q => q.r1 < rows);
+  if (w !== old.w || rows !== old.h) delete p.frame;
 }
 
 function shiftRowMap(map, at, by, h) {
@@ -691,6 +697,8 @@ export function insertRows(p, at, n, copyFrom = -1) {
   p.notes = shiftRowMap(p.notes, at, n, h);
   p.overrides = shiftRowMap(p.overrides, at, n, h);
   p.fpOv = shiftRowMap(p.fpOv || {}, at, n, h);
+  p.lines = shiftRowMap(p.lines || {}, at + 1, n, h + 1);
+  shiftPlans(p, at, n);
   p.h = h; p.cells = cells; p.rowYarn = ry;
 }
 
@@ -707,6 +715,8 @@ export function deleteRows(p, at, n) {
   p.notes = shiftRowMap(p.notes, at + n, -n, h);
   p.overrides = shiftRowMap(p.overrides, at + n, -n, h);
   p.fpOv = shiftRowMap(p.fpOv || {}, at + n, -n, h);
+  p.lines = shiftRowMap(p.lines || {}, at + 1, -n, h + 1);
+  shiftPlans(p, at, -n);
   p.h = h; p.cells = cells;
 }
 
@@ -752,6 +762,8 @@ export function fromJSON(o) {
   p.notes = o.notes || {};
   p.overrides = o.overrides || {};
   p.fpOv = o.fpOv || {};
+  p.lines = o.lines || {};
+  p.rowPlan = (o.rowPlan || []).map(q => ({ r0: q.r0, r1: q.r1, extra: [...(q.extra || [])] }));
   if (p.fpdc === true) p.fpdc = 'auto';
   if (p.fpdc === false) p.fpdc = 'never';
   p.cells = new Uint8Array(p.w * p.h);
@@ -805,4 +817,91 @@ export function paintRole(p, r, x, b) {
   if (legs(get(p, r, x)).includes(0)) setCell(p, r, x, SC);
   for (const t of above(p, r + 1, a)) if (legs(get(p, r + 2, t)).includes(0)) setCell(p, r + 2, t, SC);
   setCell(p, r + 1, a, X);
+}
+
+// ---------- section lines ----------
+// p.lines[n] = 1: a thick line above row n (1-based), like hers after row 14.
+export function toggleLine(p, n) {
+  p.lines = { ...(p.lines || {}) };
+  if (p.lines[n]) delete p.lines[n]; else p.lines[n] = 1;
+}
+
+// ---------- length per size ----------
+// p.rowPlan = [{ r0, r1, extra: [0, 1, 2] }]: rows r0..r1 (0-based) are worked
+// that many extra times in each size — "size 2: work rows 15–46 once more".
+export function sizeList(p) {
+  return String(p.sizes || '').split(/[,;/ ]+/).map(Number).filter(n => n > 0);
+}
+export function sizeCount(p) {
+  return Math.max(1, sizeList(p).length, ...(p.rowPlan || []).map(q => q.extra.length));
+}
+export function rowsForSize(p, i) {
+  return p.h + (p.rowPlan || []).reduce((t, q) => t + (q.r1 - q.r0 + 1) * (q.extra[i] || 0), 0);
+}
+export function addPlan(p, r0, r1) {
+  const n = sizeCount(p) > 1 ? sizeCount(p) : 2;
+  p.rowPlan = [...(p.rowPlan || []), { r0, r1, extra: Array.from({ length: n }, (_, i) => i) }];
+}
+// keep plans and section lines on the same rows when rows come and go
+function shiftPlans(p, at, by) {
+  if (!p.rowPlan) return;
+  const f = (r, end) => r < at ? r : by > 0 ? r + by : r < at - by ? (end ? at - 1 : at) : r + by;
+  p.rowPlan = p.rowPlan.map(q => ({ ...q, r0: q.r0 >= at || by < 0 ? f(q.r0, false) : q.r0, r1: f(q.r1, true) }))
+    .filter(q => q.r1 >= q.r0 && q.r0 >= 0);
+}
+function planIssues(p, add) {
+  for (const q of p.rowPlan || []) {
+    if (!q.extra.some(n => n > 0) || q.r0 < 0 || q.r1 >= p.h || q.r1 < q.r0) continue;
+    const label = `rows ${q.r0 + 1}–${q.r1 + 1}`;
+    if (p.rowYarn[q.r0] === p.rowYarn[q.r1]) add(q.r0, -1, 'warn', `When ${label} are worked again, row ${q.r0 + 1} follows row ${q.r1 + 1} in the same colour. Repeat an even number of rows.`, 'seamcolour');
+    const hits = [];
+    for (let x = 0; x < p.w; x++) if (legs(p.cells[q.r0 * p.w + x]).includes(0) && p.cells[q.r1 * p.w + x] !== SC) hits.push(x);
+    if (hits.length) add(q.r0, hits[hits.length - 1], 'warn', `When ${label} are worked again, row ${q.r0 + 1} comes after row ${q.r1 + 1}, and ${hits.length === 1 ? 'a DC lands' : `${hits.length} DCs land`} right on a DC there. Choose rows to repeat that start and end in plain background.`, 'seam');
+  }
+}
+
+// ---------- striped border frame ----------
+// Stripes of the pattern colour up both sides, one stitch wide, with the
+// background between: 2 × stripes extra stitches at each end, like the
+// optional border on her Montana blanket. A stripe stacks DCs in every other
+// row, so the stitches come out as FPDC.
+function shiftCols(map, by) {
+  const out = {};
+  for (const [r, row] of Object.entries(map || {})) {
+    const o = {};
+    for (const [x, v] of Object.entries(row)) if (+x + by >= 0) o[+x + by] = v;
+    out[r] = o;
+  }
+  return out;
+}
+export function addFrame(p, stripes = 3) {
+  if (isPoly(p) || p.mode === 'round') return false;
+  if (p.frame) removeFrame(p);
+  const k = 2 * stripes, ow = p.w, w = ow + 2 * k, h = p.h, ry = p.rowYarn;
+  const pat = p.yarns.length > 1 ? 1 : 0, bg = 0;
+  const cells = new Uint8Array(w * h);
+  for (let r = 0; r < h; r++) cells.set(p.cells.subarray(r * ow, r * ow + ow), r * w + k);
+  for (let r = 2; r < h; r++) for (const x of [...Array(k).keys()].flatMap(i => [i, w - 1 - i])) {
+    const d = Math.min(x, w - 1 - x);
+    const t = d % 2 === 0 ? pat : bg; // what the row below should show here
+    cells[r * w + x] = t === ry[r] && t !== ry[r - 1] ? X : SC;
+  }
+  p.w = w; p.cells = cells;
+  p.repeat = { ...p.repeat, pre: p.repeat.pre + k };
+  p.fpOv = shiftCols(p.fpOv || {}, k);
+  p.frame = { k, stripes };
+  fixStacked(p);
+  return true;
+}
+export function removeFrame(p) {
+  if (!p.frame) return false;
+  const k = p.frame.k, w = p.w - 2 * k;
+  delete p.frame;
+  if (w < 1) return false;
+  const cells = new Uint8Array(w * p.h);
+  for (let r = 0; r < p.h; r++) cells.set(p.cells.subarray(r * p.w + k, r * p.w + k + w), r * w);
+  p.fpOv = shiftCols(p.fpOv || {}, -k);
+  p.w = w; p.cells = cells;
+  p.repeat = { ...p.repeat, pre: Math.max(0, p.repeat.pre - k) };
+  return true;
 }
