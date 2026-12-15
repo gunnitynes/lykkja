@@ -576,3 +576,4 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
   .lens { width: 100vw; height: 100dvh; border-radius: 0; }
   .ln-grid { grid-template-columns: repeat(2, 1fr); }
 }
+.lens.chart #lnStyles, .lens.chart #lnLayouts, .lens.chart .ln-step { display: none; }

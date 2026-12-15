@@ -264,3 +264,168 @@ export function pickColours(bg, fg) {
 // bits ↔ text, for storing a seed's thumbnail
 export const toBits = a => Array.from(a, v => v ? '1' : '0').join('');
 export const fromBits = s => Uint8Array.from(s, c => c === '1' ? 1 : 0);
+
+// ---------------- reading a chart ----------------
+// A photo or screenshot of a mosaic chart is read square by square: the grid
+// lines are found, each square's colour is read (X marks, numbers and lines
+// are ink and ignored), the rows and columns of numbers round the edge are
+// left out, and the thick lines give the repeat and the sections.
+// img: { data, width, height } (top-left origin). Returns null if the
+// picture is not a chart.
+function valleys(lum, W, H, vertical, k) {
+  // for each column (vertical lines) or row: the share of pixels that are
+  // clearly darker than the pixels k away on both sides
+  const n = vertical ? W : H, m = vertical ? H : W, out = new Float32Array(n);
+  for (let a = k; a < n - k; a++) {
+    let c = 0;
+    for (let b = 0; b < m; b++) {
+      const at = (p, q) => vertical ? lum[q * W + p] : lum[p * W + q];
+      const v = at(a, b);
+      if (v < 0.55 && v < at(a - k, b) - 0.18 && v < at(a + k, b) - 0.18) c++;
+    }
+    out[a] = c / m;
+  }
+  return out;
+}
+function lines(score) {
+  let max = 0; for (const v of score) max = Math.max(max, v);
+  if (max < 0.15) return [];
+  const t = max * 0.35, out = [];
+  for (let i = 0; i < score.length; i++) {
+    if (score[i] < t) continue;
+    let j = i, s = 0, w = 0;
+    while (j < score.length && score[j] >= t) { s += j * score[j]; w += score[j]; j++; }
+    out.push({ c: s / w, th: j - i, str: w });
+    i = j;
+  }
+  return out;
+}
+// even out the lines: merge ones that are too close, fill a missing one
+function regular(L) {
+  if (L.length < 5) return null;
+  const gaps = []; for (let i = 1; i < L.length; i++) gaps.push(L[i].c - L[i - 1].c);
+  const s = [...gaps].sort((a, b) => a - b)[gaps.length >> 1];
+  const out = [L[0]];
+  for (let i = 1; i < L.length; i++) {
+    const g = L[i].c - out[out.length - 1].c;
+    if (g < s * 0.55) { if (L[i].th > out[out.length - 1].th) out[out.length - 1] = L[i]; continue; }
+    const n = Math.round(g / s);
+    if (n > 1 && n <= 3 && Math.abs(g / n - s) < s * 0.2)
+      for (let k = 1; k < n; k++) out.push({ c: out[out.length - 1].c + g / n, th: 1, str: 0, filled: true });
+    out.push(L[i]);
+  }
+  // keep the longest run of even gaps
+  let best = [0, 0], a = 0;
+  for (let i = 1; i < out.length; i++) {
+    const g = out[i].c - out[i - 1].c;
+    if (g < s * 0.75 || g > s * 1.33) a = i;
+    else if (i - a > best[1] - best[0]) best = [a, i];
+  }
+  const run = out.slice(best[0], best[1] + 1);
+  return run.length >= 6 ? { L: run, s } : null;
+}
+export function readChart(img) {
+  const { data, width: W, height: H } = img;
+  if (W < 60 || H < 60) return null;
+  const lum = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) lum[i] = (0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2]) / 255;
+  const k = Math.max(3, Math.round(Math.max(W, H) / 160));
+  const V = regular(lines(valleys(lum, W, H, true, k))), Hz = regular(lines(valleys(lum, W, H, false, k)));
+  if (!V || !Hz) return null;
+  if (V.s / Hz.s < 0.5 || V.s / Hz.s > 2 || V.s < 8 || Hz.s < 8) return null;
+  const xs = V.L, ys = Hz.L, nc = xs.length - 1, nr = ys.length - 1;
+  // read each square
+  const cell = [];
+  for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
+    const x0 = xs[c].c, x1 = xs[c + 1].c, y0 = ys[r].c, y1 = ys[r + 1].c;
+    const ix = Math.max((x1 - x0) * 0.16, xs[c].th / 2 + 2), iy = Math.max((y1 - y0) * 0.16, ys[r].th / 2 + 2);
+    const ax = Math.round(x0 + ix), bx = Math.round(x1 - Math.max(ix, xs[c + 1].th / 2 + 2));
+    const ay = Math.round(y0 + iy), by = Math.round(y1 - Math.max(iy, ys[r + 1].th / 2 + 2));
+    const R = [], G = [], B = [], aR = [], aG = [], aB = []; let ink = 0, n = 0;
+    const st = Math.max(1, Math.floor((bx - ax) / 14));
+    for (let y = ay; y < by; y += st) for (let x = ax; x < bx; x += st) {
+      const i = y * W + x; n++;
+      const p = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+      aR.push(p[0]); aG.push(p[1]); aB.push(p[2]);
+      if (lum[i] < 0.3) { ink++; continue; }
+      R.push(p[0]); G.push(p[1]); B.push(p[2]);
+    }
+    const solid = R.length < n * 0.3;   // a dark colour, not ink on a light square
+    const col = solid ? [median(aR), median(aG), median(aB)] : [median(R), median(G), median(B)];
+    cell.push({ col, ink: solid ? 0 : ink / Math.max(1, n) });
+  }
+  // two colours: 2-means on the squares' colours
+  const pts = cell.map(c => c.col);
+  const L = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  let cen = [pts.reduce((a, b) => L(a) > L(b) ? a : b), pts.reduce((a, b) => L(a) < L(b) ? a : b)].map(c => c.slice());
+  const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  let lab = new Uint8Array(pts.length);
+  for (let it = 0; it < 10; it++) {
+    lab = Uint8Array.from(pts, p => d2(p, cen[0]) <= d2(p, cen[1]) ? 0 : 1);
+    for (let k2 = 0; k2 < 2; k2++) {
+      const m = pts.filter((_, i) => lab[i] === k2);
+      if (m.length) cen[k2] = [0, 1, 2].map(j => median(m.map(p => p[j])));
+    }
+  }
+  if (Math.sqrt(d2(cen[0], cen[1])) < 40) return null;     // one colour: not a mosaic chart
+  // leave out the rows and columns of numbers round the edge
+  const inked = i => cell[i].ink > 0.012;
+  let top = 0, bot = nr - 1, lef = 0, rig = nc - 1;
+  const rowInk = r => { let n = 0; for (let c = lef; c <= rig; c++) if (inked(r * nc + c)) n++; return n / (rig - lef + 1); };
+  const colInk = c => { let n = 0; for (let r = top; r <= bot; r++) if (inked(r * nc + c)) n++; return n / (bot - top + 1); };
+  // a column of row numbers is often coloured in each row's yarn: it
+  // alternates colour row by row
+  const alternates = c => { let n = 0; for (let r = top; r < bot; r++) if (lab[r * nc + c] !== lab[(r + 1) * nc + c]) n++; return n >= (bot - top) * 0.9; };
+  const sideCol = c => colInk(c) > 0.55 || (colInk(c) > 0.25 && alternates(c));
+  for (let pass = 0; pass < 3; pass++) {
+    if (bot - top > 4 && rowInk(bot) > 0.55) bot--;
+    if (bot - top > 4 && rowInk(top) > 0.55) top++;
+    if (rig - lef > 4 && sideCol(lef)) lef++;
+    if (rig - lef > 4 && sideCol(rig)) rig--;
+  }
+  const w = rig - lef + 1, h = bot - top + 1;
+  // the background is the colour of the first (bottom) row
+  let c0 = 0; for (let c = lef; c <= rig; c++) c0 += lab[bot * nc + c] === 0 ? 1 : -1;
+  const bg = c0 >= 0 ? 0 : 1;
+  const want = new Uint8Array(w * h);
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) want[r * w + c] = lab[(bot - r) * nc + lef + c] !== bg ? 1 : 0;
+  const hex = q => '#' + q.map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+  // thick lines: sections (a line above row n) and the repeat
+  const thick = arr => { const t = [...arr].map(l => l.th).sort((a, b) => a - b)[arr.length >> 1]; return arr.map(l => l.th >= t * 1.8 && l.th >= t + 2); };
+  const tv = thick(xs), th = thick(ys);
+  const sections = [];
+  for (let r = 1; r < h; r++) if (th[bot - r + 1]) sections.push(r + 1);   // line between row r and r+1 → above row r+1 (1-based)
+  const cuts = []; for (let c = lef + 1; c <= rig; c++) if (tv[c]) cuts.push(c - lef);
+  // the X marks printed on the chart (ink on a square), row 0 = the bottom
+  const marks = new Uint8Array(w * h);
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) marks[r * w + c] = cell[(bot - r) * nc + lef + c].ink > 0.04 ? 1 : 0;
+  return { want, w, h, cols: [hex(cen[bg]), hex(cen[1 - bg])], sections, cuts, marks, grid: { nc, nr, lef, rig, top, bot } };
+}
+
+// the repeat of a chart: the longest run of columns that repeats with a
+// period from its thick lines (or any small period)
+export function findRepeat(want, w, h, cuts = []) {
+  const same = (a, b) => { for (let r = 0; r < h; r++) if (want[r * w + a] !== want[r * w + b]) return false; return true; };
+  const periods = new Set();
+  for (let i = 1; i < cuts.length; i++) periods.add(cuts[i] - cuts[i - 1]);
+  for (let p = 2; p <= Math.floor(w / 2); p++) periods.add(p);
+  let best = null;
+  for (const P of periods) {
+    if (P < 2 || P > w / 2) continue;
+    for (let o = 0; o < P; o++) {
+      let n = 1;
+      while (o + (n + 1) * P <= w) {
+        let ok = true;
+        for (let x = 0; x < P && ok; x++) ok = same(o + x, o + n * P + x);
+        if (!ok) break; n++;
+      }
+      if (n < 2) continue;
+      const cover = n * P, fromCuts = cuts.includes(o) || cuts.includes(o + P) ? 1 : 0;
+      const score = cover * 10 + fromCuts * 5 - P;
+      if (!best || score > best.score) best = { pre: o, size: P, count: n, post: w - o - n * P, score };
+    }
+  }
+  if (!best || best.count * best.size < w * 0.6) return { pre: 0, size: w, count: 1, post: 0 };
+  const { score, ...rep } = best;
+  return rep;
+}

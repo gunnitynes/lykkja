@@ -5,6 +5,7 @@
 // send the sketchbook to the computer as a seed pack.
 import * as S from './seed.js';
 import { build } from './photo.js';
+import * as M from './model.js';
 import { loadImage } from './image.js';
 
 const $ = s => document.querySelector(s);
@@ -206,6 +207,8 @@ export function initLens({ getP, toast, make }) {
   function setView(v) {
     T.view = v; dlg.dataset.view = v;
     stage.classList.remove('photo-big', 'drawing');
+    if (v !== 'seed') dlg.classList.remove('chart');
+    if (v !== 'live') $('#lnNoCam').hidden = true;
     const dc0 = $('#lnDraw'); dc0.getContext('2d').clearRect(0, 0, dc0.width, dc0.height);
     if (v === 'live') { T.seed = null; T.res = null; fab.width = 0; liveAsp(); camOn(); }
     else camOff();
@@ -228,15 +231,43 @@ export function initLens({ getP, toast, make }) {
     if (w0 / h0 > ASP) cw = h0 * ASP; else ch = w0 / ASP;
     still.getContext('2d').drawImage(src, (w0 - cw) / 2, (h0 - ch) / 2, cw, ch, 0, 0, still.width, still.height);
   }
+  // Is the picture a chart? Read it whole (not cut to the stage), at most
+  // 1400 px. If it is, the photo kept is the whole picture.
+  function tryChart(src, w0, h0) {
+    const k = Math.min(1, 1400 / Math.max(w0, h0)), w = Math.round(w0 * k), h = Math.round(h0 * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(src, 0, 0, w, h);
+    let ch = null;
+    try { ch = S.readChart(g.getImageData(0, 0, w, h)); } catch { ch = null; }
+    if (!ch) return null;
+    const k2 = Math.min(1, 900 / Math.max(w, h));
+    still.width = Math.round(w * k2); still.height = Math.round(h * k2);
+    still.getContext('2d').drawImage(c, 0, 0, still.width, still.height);
+    return { w: ch.w, h: ch.h, bits: S.toBits(ch.want), cols: ch.cols, sections: ch.sections, repeat: S.findRepeat(ch.want, ch.w, ch.h, ch.cuts) };
+  }
+  const hexRGB = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  function chartRun() {
+    const c = T.seed.chart, want = S.fromBits(c.bits);
+    const cr = S.crochetable(want, c.w, c.h);
+    T.bg = hexRGB(c.cols[0]); T.fg = hexRGB(c.cols[1]);
+    T.res = { d: { want, w: c.w, h: c.h, rep: c.repeat.count > 1 ? c.repeat.size : 0 }, cr, empty: false, chart: true };
+    paint();
+    const r = c.repeat;
+    $('#lnInfo').textContent = `Read as a chart · ${c.w} st × ${cr.h} rows` + (r.count > 1 ? ` · ${r.size}-st repeat ×${r.count}` : '');
+  }
   function openSeed(seed) {
     T.seed = seed;
     $('#lnName').value = seed.name || '';
     $('#lnDel').hidden = !seed.saved;
+    if (seed.chart && !seed.saved) T.colours = 'photo';
     setView('seed'); circleBtn();
     seedRun();
   }
   function seedRun() {
     if (!T.seed) return;
+    dlg.classList.toggle('chart', !!(T.seed.chart && !T.seed.asPicture));
+    if (T.seed.chart && !T.seed.asPicture) { chartRun(); return; }
     const L = T.seed.lasso, STILL_W = still.width, STILL_H = still.height;
     ASP = still.width / still.height;
     if (!L) compute(still, STILL_W, STILL_H, null, false);
@@ -270,9 +301,10 @@ export function initLens({ getP, toast, make }) {
   }
   $('#lnShutter').onclick = () => {
     if (!T.stream || video.readyState < 2) { $('#lnFile').click(); return; }
-    stillFrom(video, video.videoWidth, video.videoHeight);
+    const chart = tryChart(video, video.videoWidth, video.videoHeight);
+    if (!chart) stillFrom(video, video.videoWidth, video.videoHeight);
     stage.classList.add('flash'); setTimeout(() => stage.classList.remove('flash'), 220);
-    openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false });
+    openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false, chart });
   };
   $('#lnPick').onclick = () => $('#lnFile').click();
   $('#lnPickCam').onclick = () => $('#lnFile').click();
@@ -280,8 +312,9 @@ export function initLens({ getP, toast, make }) {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     let img; try { img = await loadImage(f); } catch { toast('That photo could not be opened'); return; }
-    stillFrom(img, img.width, img.height);
-    openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false });
+    const chart = tryChart(img, img.width, img.height);
+    if (!chart) stillFrom(img, img.width, img.height);
+    openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false, chart });
   });
   $('#lnRetake').onclick = () => setView('live');
 
@@ -291,8 +324,18 @@ export function initLens({ getP, toast, make }) {
     $('#lnInfo').textContent = 'Draw a loop round the thing you want';
     paint(); drawInset();
   }
-  $('#lnCircle').onclick = () => { if (T.seed?.lasso) { T.seed.lasso = null; seedRun(); circleBtn(); } else startCircle(); };
-  function circleBtn() { $('#lnCircle').textContent = T.seed?.lasso ? 'Clear circle' : 'Circle it'; }
+  $('#lnCircle').onclick = () => {
+    if (T.seed?.chart) {
+      // a chart can be read as a picture instead (and back)
+      T.seed.asPicture = !T.seed.asPicture;
+      seedRun(); circleBtn(); return;
+    }
+    if (T.seed?.lasso) { T.seed.lasso = null; seedRun(); circleBtn(); } else startCircle();
+  };
+  function circleBtn() {
+    $('#lnCircle').textContent = T.seed?.chart ? (T.seed.asPicture ? 'Read as a chart' : 'Read as a picture')
+      : T.seed?.lasso ? 'Clear circle' : 'Circle it';
+  }
   const dc = $('#lnDraw');
   const pt = e => { const r = dc.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
   dc.addEventListener('pointerdown', e => {
@@ -320,6 +363,7 @@ export function initLens({ getP, toast, make }) {
       t: s.t, name: $('#lnName').value.trim(), photo: s.photo || still.toDataURL('image/jpeg', 0.82),
       lasso: s.lasso, styleId: T.styleId, layout: T.layout, w: T.w, colours: T.colours, swap: T.swap, mine: mine(),
       thumb: { w: d.w, h: cr.h, bits: S.toBits(cr.want), cols: cols(), rep: d.rep },
+      chart: s.chart || null, asPicture: !!s.asPicture,
     };
   }
   $('#lnKeep').onclick = async () => {
@@ -333,9 +377,19 @@ export function initLens({ getP, toast, make }) {
     if (!T.res) return;
     const { d, cr } = T.res, name = $('#lnName').value.trim();
     if (T.seed && !T.seed.saved) await seeds.put(record());   // keep the idea too
-    const p = build(cr.want, d.w, cr.h, { rep: d.rep, colours: cols(), gauge: gauge(), name: name || 'Idea' });
+    let p;
+    if (T.res.chart) {
+      const c = T.seed.chart, r = c.repeat;
+      // a background row added under the chart moves its rows up by one
+      let low = 0; for (let x = 0; x < c.w; x++) if (d.want[x]) low = 1;
+      p = M.newProject({ name: name || 'Chart', pre: r.pre, size: r.size, count: r.count, post: r.post, rows: cr.h, plain: true });
+      const cl = cols(); p.yarns[0].hex = cl[0]; p.yarns[1].hex = cl[1];
+      p.gauge = { ...gauge() }; p.link = r.count > 1;
+      p.simplified = M.solveLook(p, cr.want);
+      for (const n of c.sections) if (n + low <= cr.h) p.lines[n + low] = 1;
+    } else p = build(cr.want, d.w, cr.h, { rep: d.rep, colours: cols(), gauge: gauge(), name: name || 'Idea' });
     dlg.close();
-    make(p, false, { title: name || `${S.STYLES.find(s => s.id === T.styleId).name} idea` });
+    make(p, false, { title: name || (T.res.chart ? 'Chart from a photo' : `${S.STYLES.find(s => s.id === T.styleId).name} idea`) });
   };
   $('#lnDel').onclick = async () => {
     if (!T.seed?.id || !confirm('Delete this idea from the sketchbook?')) return;
