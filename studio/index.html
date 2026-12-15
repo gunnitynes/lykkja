@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=8">
+<link rel="stylesheet" href="css/app.css?v=9">
 </head>
 <body>
 <header class="top">
@@ -19,6 +19,7 @@
     <span class="word">Tinna</span>
   </button>
   <input id="projName" class="proj-name" spellcheck="false" aria-label="Pattern name">
+  <button id="projShort" class="proj-short" title="Rename"></button>
   <span id="saveState" class="save-state">Saved</span>
   <div class="top-actions">
     <button id="btnUndo" class="icon" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
@@ -29,8 +30,9 @@
     <button id="btnInstall" class="install" title="Put Tinna on this computer: it gets its own icon and works without internet" hidden>Install Tinna</button>
     <a class="ghost" href="../edit/" title="Change the words on your website">Website</a>
     <button id="btnHelp" class="ghost" title="How it works">Help</button>
-    <button id="btnMore" class="icon more" title="More" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+    <button id="btnMore" class="icon more" title="More" aria-label="Menu"><svg class="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><svg class="burger" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <button id="btnExport" class="primary">Export</button>
+    <button id="btnStudioLogo" class="studio-logo" title="Picture studio" aria-label="Picture studio"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#1f1d1a"/><rect x="13.0" y="3.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="15.5" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="20.5" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="10.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="10.5" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="10.5" width="2" height="2" fill="#37c6c0"/><rect x="3.0" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="13.0" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="15.5" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="23.0" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="15.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="15.5" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="15.5" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="20.5" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="15.5" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="23.0" width="2" height="2" fill="#37c6c0"/></svg></button>
   </div>
 </header>
 

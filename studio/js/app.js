@@ -31,7 +31,7 @@ function snap() {
   return {
     w: p.w, h: p.h, cells: p.cells.slice(), rowYarn: [...p.rowYarn], repeat: { ...p.repeat }, yarns: deep(p.yarns),
     notes: { ...p.notes }, overrides: deep(p.overrides), fpOv: deep(p.fpOv || {}), border: p.border, mode: p.mode,
-    sizes: p.sizes, fpdc: p.fpdc,
+    sizes: p.sizes, fpdc: p.fpdc, name: p.name, designer: p.designer || "",
     lines: { ...(p.lines || {}) }, rowPlan: deep(p.rowPlan || []), frame: p.frame ? { ...p.frame } : null,
   };
 }
@@ -881,7 +881,7 @@ $('#planReset').onclick = () => act(() => { S.p.rowYarn = S.p.rowYarn.map((_, r)
 // ----- pattern
 function fillPatternForm() {
   const p = S.p;
-  $('#projName').value = p.name;
+  $('#projName').value = p.name; shortName();
   $('#pDesigner').value = p.designer || '';
   $$('#pMode button').forEach(b => b.classList.toggle('on', b.dataset.v === p.mode));
   $('#pMode').hidden = M.isPoly(p); $('#flatForm').hidden = M.isPoly(p); $('#polyForm').hidden = !M.isPoly(p);
@@ -980,7 +980,15 @@ $('#qHide').onclick = () => {
   toast(n ? `From round ${n}: corner DCs in every other round, no corner chains in the rounds between` : 'Corners back to 2 CH in every round');
 };
 $('#qStart').addEventListener('change', e => act(() => { S.p.poly.startBefore = clamp(+e.target.value || 0, 0, 20); }));
-$('#projName').addEventListener('change', e => act(() => { S.p.name = e.target.value.trim() || 'Untitled pattern'; }));
+$('#projName').addEventListener('change', e => { act(() => { S.p.name = e.target.value.trim() || 'Untitled pattern'; }); shortName(); });
+// on a phone the name is cut to six letters; a tap opens the full name to rename
+function shortName() {
+  const n = [...((S.p && S.p.name) || '')];
+  $('#projShort').textContent = n.length > 6 ? n.slice(0, 6).join('').trimEnd() + '...' : n.join('');
+}
+$('#projShort').addEventListener('click', () => { $('.top').classList.add('naming'); const i = $('#projName'); i.focus(); i.select(); });
+$('#projName').addEventListener('blur', () => $('.top').classList.remove('naming'));
+$('#projName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 $('#pDesigner').addEventListener('change', e => act(() => { S.p.designer = e.target.value; }));
 $$('#pMode button').forEach(b => b.addEventListener('click', () => act(() => { S.p.mode = b.dataset.v; }, true)));
 $('#pBorder').addEventListener('change', e => act(() => { S.p.border = e.target.checked; }, true));
@@ -1307,6 +1315,7 @@ const studio = initStudio({
   },
 });
 $('#btnPicture').onclick = () => studio.open();
+$('#btnStudioLogo').onclick = () => studio.open();
 
 // ---------------- pattern from a photo ----------------
 const photo = initPhoto({
@@ -1440,7 +1449,9 @@ $$('#mnav button').forEach(b => b.addEventListener('click', () => {
 showView('chart');
 // the buttons that do not fit the header go in the ⋯ menu
 $('#btnMore').addEventListener('click', e => {
-  const items = [...$$('.top-actions .ghost')].concat($('#btnInstall').hidden ? [] : [$('#btnInstall')]);
+  const phone = matchMedia('(max-width: 760px)').matches;
+  const items = (phone ? [$('#btnExport')] : []).concat([...$$('.top-actions .ghost')].filter(b => !(phone && b.id === 'btnPicture')),
+    $('#btnInstall').hidden ? [] : [$('#btnInstall')]);
   const r = e.currentTarget.getBoundingClientRect();
   showMenu(items.map((b, i) => `<button data-more="${i}">${esc(b.textContent.trim())}</button>`).join(''), r.right - 210, r.bottom + 6);
   menu.querySelectorAll('[data-more]').forEach(x => x.addEventListener('click', () => { closeMenu(); items[+x.dataset.more].click(); }));
