@@ -9,8 +9,9 @@ import { loadImage } from './image.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const ASP = 4 / 5;                       // the stage: 4 wide, 5 high
-const STILL_W = 480, STILL_H = 600;
+// the fabric fills the stage, so the picture is cut to the stage's shape
+let ASP = 4 / 5;
+const STILL_W = 480;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------------- the sketchbook, kept in this browser ----------------
@@ -147,20 +148,24 @@ export function initLens({ getP, toast, make }) {
     const c = T.colours === 'photo' && T.bg ? S.pickColours(T.bg, T.fg) : mine();
     return T.swap ? [c[1], c[0]] : c;
   }
-  // the picture, big: exactly 4:5, as large as the stage allows
+  function liveAsp() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (w > 0 && h > 0) ASP = Math.max(0.45, Math.min(1.4, (w - 8) / (h - 8)));
+    T.prevD = null;
+  }
+  // the picture, big (only while she circles the thing): its own shape, as
+  // large as the stage allows
   function fitBig() {
     const ins = $('#lnInset');
     if (!stage.classList.contains('photo-big')) { ins.style.width = ins.style.height = ''; return; }
-    const w = Math.min(stage.clientWidth, stage.clientHeight * ASP);
-    ins.style.width = `${w}px`; ins.style.height = `${w / ASP}px`;
+    const w = Math.min(stage.clientWidth, stage.clientHeight * still.width / still.height);
+    ins.style.width = `${w}px`; ins.style.height = `${w * still.height / still.width}px`;
   }
   function paint() {
     fitBig();
     if (!T.res) return;
     const big = !stage.classList.contains('photo-big');
-    // the fabric sits below the little picture in the corner, never under it
-    const ins = $('#lnInset').getBoundingClientRect();
-    const box = big ? { width: stage.clientWidth, height: stage.clientHeight - ins.height - 14 } : { width: stage.clientWidth * 0.3, height: stage.clientHeight * 0.3 };
+    const box = big ? { width: stage.clientWidth, height: stage.clientHeight } : { width: stage.clientWidth * 0.3, height: stage.clientHeight * 0.3 };
     const { d, cr } = T.res;
     drawFabric(fab, cr.want, d.w, cr.h, cols(), box.width - 8, box.height - 8, gauge());
     $('#lnInfo').textContent = T.res.empty ? 'Nothing stands out yet: try one thing on a plain surface'
@@ -202,7 +207,7 @@ export function initLens({ getP, toast, make }) {
     T.view = v; dlg.dataset.view = v;
     stage.classList.remove('photo-big', 'drawing');
     const dc0 = $('#lnDraw'); dc0.getContext('2d').clearRect(0, 0, dc0.width, dc0.height);
-    if (v === 'live') { T.seed = null; T.res = null; fab.width = 0; camOn(); }
+    if (v === 'live') { T.seed = null; T.res = null; fab.width = 0; liveAsp(); camOn(); }
     else camOff();
     if (v === 'book') renderBook();
     chips(); countBook();
@@ -214,17 +219,14 @@ export function initLens({ getP, toast, make }) {
 
   // the small picture in the corner: in the live view it swaps with the
   // fabric (to aim); in a seed it is where she circles the thing
-  $('#lnInset').addEventListener('click', () => {
-    if (T.view === 'live') { stage.classList.toggle('photo-big'); paint(); }
-    else if (T.view === 'seed') startCircle();
-  });
+
 
   // ----- seeds
   function stillFrom(src, w0, h0) {
-    still.width = STILL_W; still.height = STILL_H;
+    still.width = STILL_W; still.height = Math.round(STILL_W / ASP);
     let cw = w0, ch = h0;
     if (w0 / h0 > ASP) cw = h0 * ASP; else ch = w0 / ASP;
-    still.getContext('2d').drawImage(src, (w0 - cw) / 2, (h0 - ch) / 2, cw, ch, 0, 0, STILL_W, STILL_H);
+    still.getContext('2d').drawImage(src, (w0 - cw) / 2, (h0 - ch) / 2, cw, ch, 0, 0, still.width, still.height);
   }
   function openSeed(seed) {
     T.seed = seed;
@@ -235,7 +237,8 @@ export function initLens({ getP, toast, make }) {
   }
   function seedRun() {
     if (!T.seed) return;
-    const L = T.seed.lasso;
+    const L = T.seed.lasso, STILL_W = still.width, STILL_H = still.height;
+    ASP = still.width / still.height;
     if (!L) compute(still, STILL_W, STILL_H, null, false);
     else {
       // zoom in to the circle: the thing she circled fills the fabric
@@ -354,7 +357,8 @@ export function initLens({ getP, toast, make }) {
       const b = e.target.closest('.ln-card'); if (!b) return;
       const s = list[+b.dataset.i];
       const img = new Image(); img.src = s.photo; await img.decode().catch(() => {});
-      still.width = STILL_W; still.height = STILL_H; still.getContext('2d').drawImage(img, 0, 0, STILL_W, STILL_H);
+      still.width = img.naturalWidth || STILL_W; still.height = img.naturalHeight || Math.round(STILL_W * 1.25);
+      still.getContext('2d').drawImage(img, 0, 0, still.width, still.height);
       Object.assign(T, { styleId: s.styleId, layout: s.layout, w: s.w, colours: s.colours, swap: !!s.swap });
       openSeed({ ...s, saved: true });
       circleBtn();
@@ -388,7 +392,7 @@ export function initLens({ getP, toast, make }) {
     } catch { toast('That file is not a Tinna seed pack'); }
   });
 
-  addEventListener('resize', () => { if (dlg.open) { paint(); if (T.view === 'seed') drawInset(); } });
+  addEventListener('resize', () => { if (dlg.open) { if (T.view === 'live') liveAsp(); paint(); if (T.view === 'seed') drawInset(); } });
 
   function open(view = 'live') {
     T.w = window.innerWidth < 760 ? 40 : 48;

@@ -522,17 +522,16 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
 .ln-pill { border: 1px solid rgba(255,255,255,.22); background: none; border-radius: 99px; padding: 8px 14px; font-size: 14px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
 .ln-count:not(:empty) { background: #37c6c0; color: #10201f; border-radius: 99px; padding: 0 7px; font-size: 12px; line-height: 18px; }
 .ln-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 10px 10px; gap: 8px; }
-.ln-stage { position: relative; flex: 1 1 auto; min-height: 200px; display: grid; place-items: end center; padding-bottom: 6px; border-radius: 14px; background: #0c0b10; overflow: hidden; }
+.ln-stage { position: relative; flex: 1 1 auto; min-height: 200px; display: grid; place-items: center; border-radius: 14px; background: #0c0b10; overflow: hidden; }
 .ln-stage.flash::after { content: ""; position: absolute; inset: 0; background: #fff; animation: lnflash .22s ease-out forwards; }
 @keyframes lnflash { from { opacity: .85; } to { opacity: 0; } }
 .ln-fabric { display: block; border-radius: 4px; box-shadow: 0 8px 30px rgba(0,0,0,.5); touch-action: pan-y; }
-.ln-inset { position: absolute; top: 10px; right: 10px; width: 26%; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden;
-  border: 2px solid rgba(255,255,255,.85); box-shadow: 0 6px 20px rgba(0,0,0,.5); background: #000; cursor: pointer; z-index: 2; }
+.ln-inset { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: .01; overflow: hidden; pointer-events: none; z-index: 1; }
 .ln-inset video, .ln-inset canvas#lnStill { width: 100%; height: 100%; object-fit: cover; display: block; }
 .lens[data-view=seed] #lnVideo, .lens[data-view=live] #lnStill { display: none; }
 .ln-draw { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.ln-stage.photo-big .ln-inset { top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%); border-radius: 12px; border-width: 0; z-index: 1; }
-.ln-stage.photo-big .ln-fabric { position: absolute; top: 10px; right: 10px; z-index: 2; border: 2px solid rgba(255,255,255,.85); border-radius: 8px; }
+.ln-stage.photo-big .ln-inset { top: 50%; left: 50%; transform: translate(-50%, -50%); border-radius: 12px; opacity: 1; pointer-events: auto; }
+.ln-stage.photo-big .ln-fabric { display: none; }
 .ln-stage.drawing .ln-draw { pointer-events: auto; touch-action: none; cursor: crosshair; }
 .ln-stage.drawing .ln-fabric { display: none; }
 .ln-nocam { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; background: #0c0b10; z-index: 3; color: rgba(255,255,255,.75); }
