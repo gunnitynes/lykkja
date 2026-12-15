@@ -1,0 +1,399 @@
+// Tinna — the Lens and the Sketchbook.
+// Point the phone at something and see it live as crocheted fabric, in her two
+// yarns. Press the shutter: the moment becomes a seed. Circle the thing with a
+// finger to cut it out, try styles and layouts, keep it in the sketchbook, and
+// send the sketchbook to the computer as a seed pack.
+import * as S from './seed.js';
+import { build } from './photo.js';
+import { loadImage } from './image.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const ASP = 4 / 5;                       // the stage: 4 wide, 5 high
+const STILL_W = 480, STILL_H = 600;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------------- the sketchbook, kept in this browser ----------------
+const DB = 'tinna-seeds', ST = 'seeds';
+let dbp;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const q = indexedDB.open(DB, 1);
+    q.onupgradeneeded = () => q.result.createObjectStore(ST, { keyPath: 'id' });
+    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+  });
+  return dbp;
+}
+async function tx(mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction(ST, mode), out = fn(t.objectStore(ST));
+    t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
+    t.onerror = () => rej(t.error);
+  });
+}
+export const seeds = {
+  all: async () => ((await tx('readonly', s => s.getAll())) || []).sort((a, b) => b.t - a.t),
+  put: rec => tx('readwrite', s => s.put(rec)),
+  del: id => tx('readwrite', s => s.delete(id)),
+};
+
+// ---------------- drawing fabric ----------------
+const sprites = new Map();
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255];
+  return `rgb(${c.map(v => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f))).join(',')})`;
+}
+function sprite(hex, cw, ch) {
+  const k = `${hex}|${cw}|${ch}`;
+  if (sprites.has(k)) return sprites.get(k);
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+  const g = c.getContext('2d');
+  if (cw < 5) { g.fillStyle = hex; g.fillRect(0, 0, cw, ch); }
+  else {
+    const gr = g.createLinearGradient(0, 0, 0, ch);
+    gr.addColorStop(0, shade(hex, 0.16)); gr.addColorStop(0.45, hex); gr.addColorStop(1, shade(hex, -0.2));
+    g.fillStyle = gr;
+    const m = Math.max(0.5, cw * 0.06), rr = Math.min(cw, ch) * 0.32;
+    g.beginPath(); g.roundRect(m, m, cw - 2 * m, ch - 2 * m, rr); g.fill();
+    // the little V of a stitch
+    if (cw >= 9) {
+      g.strokeStyle = shade(hex, -0.14); g.lineWidth = Math.max(1, cw * 0.07);
+      g.beginPath(); g.moveTo(cw * 0.3, ch * 0.32); g.lineTo(cw * 0.5, ch * 0.62); g.lineTo(cw * 0.7, ch * 0.32); g.stroke();
+    }
+  }
+  if (sprites.size > 40) sprites.clear();
+  sprites.set(k, c);
+  return c;
+}
+// want: 1 = pattern colour, row 0 = the bottom; fits inside boxW × boxH css px
+export function drawFabric(cv, want, w, h, cols, boxW, boxH, gauge) {
+  const g = gauge || { st: 20, rows: 20 }, ratio = g.st / g.rows;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cw = Math.max(1, Math.floor(Math.min(boxW / w, boxH / (h * ratio)) * dpr)), ch = Math.max(1, Math.round(cw * ratio));
+  if (cv.width !== w * cw || cv.height !== h * ch) { cv.width = w * cw; cv.height = h * ch; }
+  cv.style.width = `${w * cw / dpr}px`; cv.style.height = `${h * ch / dpr}px`;
+  const x = cv.getContext('2d');
+  x.fillStyle = shade(cols[0], -0.35); x.fillRect(0, 0, cv.width, cv.height);
+  const sp = [sprite(cols[0], cw, ch), sprite(cols[1], cw, ch)];
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) x.drawImage(sp[want[r * w + c] ? 1 : 0], c * cw, (h - 1 - r) * ch);
+}
+
+// ---------------- the Lens ----------------
+export function initLens({ getP, toast, make }) {
+  const dlg = $('#dlgLens'), stage = $('#lnStage'), fab = $('#lnFabric'), video = $('#lnVideo'), still = $('#lnStill');
+  const small = document.createElement('canvas'), sg = small.getContext('2d', { willReadFrequently: true });
+  const T = {
+    view: 'live', w: 40, styleId: 'natural', layout: 'whole', colours: 'mine', swap: false,
+    prevD: null, bg: null, fg: null, res: null,
+    seed: null,           // { id, t, name, photo, lasso } while a seed is open
+    drawing: null, stream: null, raf: 0, last: 0,
+  };
+  const gauge = () => getP()?.gauge || { st: 20, rows: 20 };
+  const mine = () => { const p = getP(); return [p?.yarns?.[0]?.hex || '#f4efe6', p?.yarns?.[1]?.hex || '#1aa6b7']; };
+
+  // chips
+  $('#lnStyles').innerHTML = S.STYLES.map(s => `<button data-v="${s.id}" title="${s.note}">${s.name}</button>`).join('');
+  $('#lnLayouts').innerHTML = S.LAYOUTS.map(s => `<button data-v="${s.id}">${s.name}</button>`).join('');
+  function chips() {
+    $$('#lnStyles button').forEach(b => b.classList.toggle('on', b.dataset.v === T.styleId));
+    $$('#lnLayouts button').forEach(b => b.classList.toggle('on', b.dataset.v === T.layout));
+    $$('#lnCol button').forEach(b => b.classList.toggle('on', b.dataset.v === T.colours));
+    $('#lnWv').textContent = T.w;
+  }
+  $('#lnStyles').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { T.styleId = b.dataset.v; chips(); redraw(); } });
+  $('#lnLayouts').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { T.layout = b.dataset.v; chips(); redraw(); } });
+  $$('#lnCol button').forEach(b => b.onclick = () => { T.colours = b.dataset.v; chips(); redraw(); });
+  $('#lnSwap').onclick = () => { T.swap = !T.swap; redraw(); };
+  const stepW = k => { T.w = Math.max(16, Math.min(100, T.w + k)); T.prevD = null; chips(); redraw(); };
+  $('#lnWm').onclick = () => stepW(-4); $('#lnWp').onclick = () => stepW(4);
+
+  // swipe sideways on the fabric to change the layout
+  let sw = null;
+  fab.addEventListener('pointerdown', e => { sw = { x: e.clientX, y: e.clientY }; });
+  fab.addEventListener('pointerup', e => {
+    if (!sw) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+    if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx)) return;
+    const ids = S.LAYOUTS.map(l => l.id), i = ids.indexOf(T.layout);
+    T.layout = ids[(i + (dx < 0 ? 1 : ids.length - 1)) % ids.length];
+    chips(); redraw(); toast(S.LAYOUTS.find(l => l.id === T.layout).name, 900);
+  });
+
+  // ----- turning a picture into fabric
+  function grab(src, sw0, sh0, rect) {
+    const gw = T.w, gh = S.gridHeight(gw, ASP, gauge());
+    small.width = gw * 3; small.height = gh * 3;
+    let cw = sw0, ch = sh0;
+    if (sw0 / sh0 > ASP) cw = sh0 * ASP; else ch = sw0 / ASP;
+    const [rx, ry, rw, rh] = rect || [(sw0 - cw) / 2, (sh0 - ch) / 2, cw, ch];
+    sg.fillStyle = '#000'; sg.fillRect(0, 0, small.width, small.height);
+    sg.drawImage(src, rx, ry, rw, rh, 0, 0, small.width, small.height);
+    return { img: sg.getImageData(0, 0, small.width, small.height), gw, gh };
+  }
+  function compute(src, sw0, sh0, lasso, steady, rect) {
+    const { img, gw, gh } = grab(src, sw0, sh0, rect);
+    const sub = S.subject(S.cells(img, gw, gh), lasso, steady ? T.prevD : null);
+    T.prevD = steady ? sub.d : null;
+    // the photo's colours move slowly in the live view, so they don't flicker
+    const mix = (a, b) => a && steady ? a.map((v, k) => v * 0.8 + b[k] * 0.2) : b.slice();
+    T.bg = mix(T.bg, sub.bg); T.fg = mix(T.fg, sub.fg);
+    const d = S.design(sub.mask, gw, gh, { styleId: T.styleId, layout: T.layout });
+    const cr = S.crochetable(d.want, d.w, d.h);
+    T.res = { d, cr, empty: !sub.mask.some(v => v) };
+    paint();
+  }
+  function cols() {
+    const c = T.colours === 'photo' && T.bg ? S.pickColours(T.bg, T.fg) : mine();
+    return T.swap ? [c[1], c[0]] : c;
+  }
+  // the picture, big: exactly 4:5, as large as the stage allows
+  function fitBig() {
+    const ins = $('#lnInset');
+    if (!stage.classList.contains('photo-big')) { ins.style.width = ins.style.height = ''; return; }
+    const w = Math.min(stage.clientWidth, stage.clientHeight * ASP);
+    ins.style.width = `${w}px`; ins.style.height = `${w / ASP}px`;
+  }
+  function paint() {
+    fitBig();
+    if (!T.res) return;
+    const big = !stage.classList.contains('photo-big');
+    // the fabric sits below the little picture in the corner, never under it
+    const ins = $('#lnInset').getBoundingClientRect();
+    const box = big ? { width: stage.clientWidth, height: stage.clientHeight - ins.height - 14 } : { width: stage.clientWidth * 0.3, height: stage.clientHeight * 0.3 };
+    const { d, cr } = T.res;
+    drawFabric(fab, cr.want, d.w, cr.h, cols(), box.width - 8, box.height - 8, gauge());
+    $('#lnInfo').textContent = T.res.empty ? 'Nothing stands out yet: try one thing on a plain surface'
+      : `${d.w} st × ${cr.h} rows${d.rep ? ` · ${d.rep}-st repeat` : ''}`;
+  }
+  function redraw() {
+    if (T.view === 'seed') seedRun();
+    else if (T.view === 'live' && video.readyState >= 2) compute(video, video.videoWidth, video.videoHeight, null, false);
+  }
+
+  // ----- the camera
+  async function camOn() {
+    if (T.stream || T.view !== 'live' || !dlg.open) return;
+    $('#lnNoCam').hidden = true;
+    if (!navigator.mediaDevices?.getUserMedia) { $('#lnNoCam').hidden = false; return; }
+    try {
+      T.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+      if (T.view !== 'live' || !dlg.open) { camOff(); return; }
+      video.srcObject = T.stream; await video.play().catch(() => {});
+      T.prevD = null; T.bg = T.fg = null;
+      loop();
+    } catch { T.stream = null; $('#lnNoCam').hidden = false; }
+  }
+  function camOff() {
+    cancelAnimationFrame(T.raf); T.raf = 0;
+    if (T.stream) T.stream.getTracks().forEach(t => t.stop());
+    T.stream = null; video.srcObject = null;
+  }
+  function loop(now = 0) {
+    T.raf = requestAnimationFrame(loop);
+    if (now - T.last < 70 || video.readyState < 2 || !video.videoWidth) return;
+    T.last = now;
+    compute(video, video.videoWidth, video.videoHeight, null, true);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) camOff(); else if (dlg.open && T.view === 'live') camOn(); });
+
+  // ----- views
+  function setView(v) {
+    T.view = v; dlg.dataset.view = v;
+    stage.classList.remove('photo-big', 'drawing');
+    const dc0 = $('#lnDraw'); dc0.getContext('2d').clearRect(0, 0, dc0.width, dc0.height);
+    if (v === 'live') { T.seed = null; T.res = null; fab.width = 0; camOn(); }
+    else camOff();
+    if (v === 'book') renderBook();
+    chips(); countBook();
+  }
+  $('#lnClose').onclick = () => dlg.close();
+  dlg.addEventListener('close', () => { camOff(); });
+  $('#lnToBook').onclick = () => setView('book');
+  $('#lnToLens').onclick = () => setView('live');
+
+  // the small picture in the corner: in the live view it swaps with the
+  // fabric (to aim); in a seed it is where she circles the thing
+  $('#lnInset').addEventListener('click', () => {
+    if (T.view === 'live') { stage.classList.toggle('photo-big'); paint(); }
+    else if (T.view === 'seed') startCircle();
+  });
+
+  // ----- seeds
+  function stillFrom(src, w0, h0) {
+    still.width = STILL_W; still.height = STILL_H;
+    let cw = w0, ch = h0;
+    if (w0 / h0 > ASP) cw = h0 * ASP; else ch = w0 / ASP;
+    still.getContext('2d').drawImage(src, (w0 - cw) / 2, (h0 - ch) / 2, cw, ch, 0, 0, STILL_W, STILL_H);
+  }
+  function openSeed(seed) {
+    T.seed = seed;
+    $('#lnName').value = seed.name || '';
+    $('#lnDel').hidden = !seed.saved;
+    setView('seed'); circleBtn();
+    seedRun();
+  }
+  function seedRun() {
+    if (!T.seed) return;
+    const L = T.seed.lasso;
+    if (!L) compute(still, STILL_W, STILL_H, null, false);
+    else {
+      // zoom in to the circle: the thing she circled fills the fabric
+      let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+      for (const [x, y] of L) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      let cw = (x1 - x0) * 1.16 * STILL_W, ch = (y1 - y0) * 1.16 * STILL_H;
+      if (cw / ch > ASP) ch = cw / ASP; else cw = ch * ASP;
+      cw = Math.min(cw, STILL_W); ch = Math.min(ch, STILL_H);
+      const cx = Math.max(0, Math.min(STILL_W - cw, (x0 + x1) / 2 * STILL_W - cw / 2));
+      const cy = Math.max(0, Math.min(STILL_H - ch, (y0 + y1) / 2 * STILL_H - ch / 2));
+      const local = L.map(([x, y]) => [(x * STILL_W - cx) / cw, (y * STILL_H - cy) / ch]);
+      compute(still, STILL_W, STILL_H, local, false, [cx, cy, cw, ch]);
+    }
+    drawInset();
+  }
+  function drawInset() {
+    const c = $('#lnDraw'), big = stage.classList.contains('photo-big');
+    const r = $('#lnInset').getBoundingClientRect();
+    c.width = Math.round(r.width); c.height = Math.round(r.height);
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    const pts = T.drawing || T.seed?.lasso;
+    if (!pts || pts.length < 2) return;
+    g.lineWidth = big ? 4 : 2; g.strokeStyle = '#fff'; g.setLineDash(big ? [] : [4, 3]);
+    g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 4;
+    g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x * c.width, y * c.height) : g.moveTo(x * c.width, y * c.height));
+    if (!T.drawing) g.closePath();
+    g.stroke();
+  }
+  $('#lnShutter').onclick = () => {
+    if (!T.stream || video.readyState < 2) { $('#lnFile').click(); return; }
+    stillFrom(video, video.videoWidth, video.videoHeight);
+    stage.classList.add('flash'); setTimeout(() => stage.classList.remove('flash'), 220);
+    openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false });
+  };
+  $('#lnPick').onclick = () => $('#lnFile').click();
+  $('#lnPickCam').onclick = () => $('#lnFile').click();
+  $('#lnFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    let img; try { img = await loadImage(f); } catch { toast('That photo could not be opened'); return; }
+    stillFrom(img, img.width, img.height);
+    openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false });
+  });
+  $('#lnRetake').onclick = () => setView('live');
+
+  // circling the thing with a finger
+  function startCircle() {
+    stage.classList.add('photo-big', 'drawing'); T.drawing = null;
+    $('#lnInfo').textContent = 'Draw a loop round the thing you want';
+    paint(); drawInset();
+  }
+  $('#lnCircle').onclick = () => { if (T.seed?.lasso) { T.seed.lasso = null; seedRun(); circleBtn(); } else startCircle(); };
+  function circleBtn() { $('#lnCircle').textContent = T.seed?.lasso ? 'Clear circle' : 'Circle it'; }
+  const dc = $('#lnDraw');
+  const pt = e => { const r = dc.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
+  dc.addEventListener('pointerdown', e => {
+    if (!stage.classList.contains('drawing')) return;
+    e.preventDefault(); dc.setPointerCapture(e.pointerId); T.drawing = [pt(e)]; drawInset();
+  });
+  dc.addEventListener('pointermove', e => {
+    if (!T.drawing) return;
+    const p = pt(e), q = T.drawing[T.drawing.length - 1];
+    if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.008) { T.drawing.push(p); drawInset(); }
+  });
+  dc.addEventListener('pointerup', () => {
+    if (!T.drawing) return;
+    const pts = T.drawing; T.drawing = null;
+    stage.classList.remove('photo-big', 'drawing');
+    if (pts.length > 8) T.seed.lasso = pts.map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]);
+    else toast('Draw a loop all the way round it', 1600);
+    circleBtn(); seedRun();
+  });
+
+  function record() {
+    const s = T.seed, { d, cr } = T.res;
+    return {
+      id: s.id || `seed-${s.t.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      t: s.t, name: $('#lnName').value.trim(), photo: s.photo || still.toDataURL('image/jpeg', 0.82),
+      lasso: s.lasso, styleId: T.styleId, layout: T.layout, w: T.w, colours: T.colours, swap: T.swap, mine: mine(),
+      thumb: { w: d.w, h: cr.h, bits: S.toBits(cr.want), cols: cols(), rep: d.rep },
+    };
+  }
+  $('#lnKeep').onclick = async () => {
+    if (!T.res) return;
+    const rec = record();
+    await seeds.put(rec);
+    toast(T.seed.saved ? 'Saved' : 'Kept in your sketchbook', 1400);
+    if (T.seed.saved) setView('book'); else setView('live');
+  };
+  $('#lnMake').onclick = async () => {
+    if (!T.res) return;
+    const { d, cr } = T.res, name = $('#lnName').value.trim();
+    if (T.seed && !T.seed.saved) await seeds.put(record());   // keep the idea too
+    const p = build(cr.want, d.w, cr.h, { rep: d.rep, colours: cols(), gauge: gauge(), name: name || 'Idea' });
+    dlg.close();
+    make(p, false, { title: name || `${S.STYLES.find(s => s.id === T.styleId).name} idea` });
+  };
+  $('#lnDel').onclick = async () => {
+    if (!T.seed?.id || !confirm('Delete this idea from the sketchbook?')) return;
+    await seeds.del(T.seed.id); toast('Deleted', 1200); setView('book');
+  };
+
+  // ----- the sketchbook
+  async function countBook() { const n = (await seeds.all()).length; $('#lnCount').textContent = n ? n : ''; }
+  async function renderBook() {
+    const list = await seeds.all();
+    $('#lnBookEmpty').hidden = list.length > 0;
+    const grid = $('#lnGrid');
+    grid.innerHTML = list.map((s, i) => `<button class="ln-card" data-i="${i}"><span class="ln-th"><canvas></canvas></span><b>${esc(s.name || new Date(s.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</b><small>${esc(S.STYLES.find(x => x.id === s.styleId)?.name || '')} · ${esc(S.LAYOUTS.find(x => x.id === s.layout)?.name || '')}</small></button>`).join('');
+    grid.querySelectorAll('.ln-card').forEach((b, i) => {
+      const th = list[i].thumb, cv = b.querySelector('canvas');
+      drawFabric(cv, S.fromBits(th.bits), th.w, th.h, th.cols, 150, 150, gauge());
+    });
+    grid.onclick = async e => {
+      const b = e.target.closest('.ln-card'); if (!b) return;
+      const s = list[+b.dataset.i];
+      const img = new Image(); img.src = s.photo; await img.decode().catch(() => {});
+      still.width = STILL_W; still.height = STILL_H; still.getContext('2d').drawImage(img, 0, 0, STILL_W, STILL_H);
+      Object.assign(T, { styleId: s.styleId, layout: s.layout, w: s.w, colours: s.colours, swap: !!s.swap });
+      openSeed({ ...s, saved: true });
+      circleBtn();
+    };
+  }
+
+  // seed packs: the whole sketchbook in one file, to AirDrop to the computer
+  $('#lnSend').onclick = async () => {
+    const list = await seeds.all();
+    if (!list.length) { toast('The sketchbook is empty'); return; }
+    const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const file = new File([JSON.stringify({ kind: 'tinna-seeds', v: 1, seeds: list })], `Tinna ideas ${day}.json`, { type: 'application/json' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Tinna ideas' }); return; }
+    } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  $('#lnOpenPack').onclick = () => $('#lnPack').click();
+  $('#lnPack').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.kind !== 'tinna-seeds' || !Array.isArray(j.seeds)) throw 0;
+      const have = new Set((await seeds.all()).map(s => s.id));
+      let n = 0;
+      for (const s of j.seeds) if (s && s.id && s.thumb && s.photo && !have.has(s.id)) { await seeds.put(s); n++; }
+      toast(n ? `${n} new idea${n > 1 ? 's' : ''} added` : 'You have all of these already');
+      renderBook(); countBook();
+    } catch { toast('That file is not a Tinna seed pack'); }
+  });
+
+  addEventListener('resize', () => { if (dlg.open) { paint(); if (T.view === 'seed') drawInset(); } });
+
+  function open(view = 'live') {
+    T.w = window.innerWidth < 760 ? 40 : 48;
+    if (!dlg.open) dlg.showModal();
+    setView(view);
+  }
+  return { open };
+}

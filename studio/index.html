@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=9">
+<link rel="stylesheet" href="css/app.css?v=10">
 </head>
 <body>
 <header class="top">
@@ -26,13 +26,14 @@
     <button id="btnRedo" class="icon" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
     <button id="btnPhoto" class="ghost" title="Take or choose a photo and get pattern ideas from it">From a photo</button>
     <button id="btnPicture" class="ghost" title="Develop a design from a picture, then make the chart">Picture studio</button>
+    <button id="btnBook" class="ghost" title="Ideas kept with the Lens">Sketchbook</button>
     <button id="btnNew" class="ghost">New</button>
     <button id="btnInstall" class="install" title="Put Tinna on this computer: it gets its own icon and works without internet" hidden>Install Tinna</button>
     <a class="ghost" href="../edit/" title="Change the words on your website">Website</a>
     <button id="btnHelp" class="ghost" title="How it works">Help</button>
     <button id="btnMore" class="icon more" title="More" aria-label="Menu"><svg class="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><svg class="burger" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <button id="btnExport" class="primary">Export</button>
-    <button id="btnStudioLogo" class="studio-logo" title="Picture studio" aria-label="Picture studio"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#1f1d1a"/><rect x="13.0" y="3.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="15.5" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="20.5" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="10.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="10.5" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="10.5" width="2" height="2" fill="#37c6c0"/><rect x="3.0" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="13.0" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="15.5" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="23.0" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="15.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="15.5" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="15.5" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="20.5" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="15.5" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="23.0" width="2" height="2" fill="#37c6c0"/></svg></button>
+    <button id="btnStudioLogo" class="studio-logo" title="Lens: see things as crochet" aria-label="Lens"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#1f1d1a"/><rect x="13.0" y="3.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="15.5" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="20.5" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="10.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="10.5" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="10.5" width="2" height="2" fill="#37c6c0"/><rect x="3.0" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="13.0" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="15.5" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="23.0" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="15.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="15.5" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="15.5" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="20.5" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="15.5" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="23.0" width="2" height="2" fill="#37c6c0"/></svg></button>
   </div>
 </header>
 
@@ -370,6 +371,53 @@
   <footer class="ph-foot" id="phFoot" hidden><span id="phPick"></span><button id="phTune" title="Open it in the picture studio to paint on it">Fine-tune</button><button id="phMake" class="primary">Make the pattern</button></footer>
 </dialog>
 
+<dialog id="dlgLens" class="lens" data-view="live">
+  <header class="ln-top">
+    <button id="lnClose" class="ln-x" aria-label="Close">×</button>
+    <b class="ln-title only-live">Lens</b>
+    <input id="lnName" class="ln-name only-seed" placeholder="Name this idea" spellcheck="false">
+    <b class="ln-title only-book">Sketchbook</b>
+    <button id="lnToBook" class="ln-pill not-book">Sketchbook <span id="lnCount" class="ln-count"></span></button>
+    <button id="lnToLens" class="ln-pill only-book">Lens</button>
+  </header>
+  <div class="ln-body not-book">
+    <div class="ln-stage" id="lnStage">
+      <canvas id="lnFabric" class="ln-fabric"></canvas>
+      <div class="ln-inset" id="lnInset">
+        <video id="lnVideo" playsinline muted autoplay></video>
+        <canvas id="lnStill"></canvas>
+        <canvas id="lnDraw" class="ln-draw"></canvas>
+      </div>
+      <div class="ln-nocam" id="lnNoCam" hidden><p>The camera isn’t available here.</p><button id="lnPickCam" class="primary">Choose a photo</button></div>
+    </div>
+    <p class="ln-info" id="lnInfo"></p>
+    <div class="ln-chips" id="lnStyles"></div>
+    <div class="ln-chips" id="lnLayouts"></div>
+    <div class="ln-row">
+      <span class="ln-step"><button id="lnWm" aria-label="Fewer stitches">−</button><span><b id="lnWv">40</b> st</span><button id="lnWp" aria-label="More stitches">+</button></span>
+      <span class="ln-seg" id="lnCol"><button data-v="mine">My yarns</button><button data-v="photo">Photo’s</button></span>
+      <button id="lnSwap" class="ln-ic" title="Swap the two colours" aria-label="Swap colours"><svg viewBox="0 0 24 24"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 12 4 4-4 4"/><path d="M21 16H7"/></svg></button>
+    </div>
+    <div class="ln-shoot only-live">
+      <button id="lnPick" class="ln-ic big" title="Choose a photo" aria-label="Choose a photo"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/></svg></button>
+      <button id="lnShutter" class="ln-shutter" aria-label="Keep this moment as an idea"><i></i></button>
+      <span class="ln-ic big ghostly"></span>
+    </div>
+    <div class="ln-seedbar only-seed">
+      <div class="ln-seedrow"><button id="lnRetake">Back</button><button id="lnCircle">Circle it</button><button id="lnDel" hidden>Delete</button></div>
+      <div class="ln-seedrow"><button id="lnKeep">Keep</button><button id="lnMake" class="primary">Make the pattern</button></div>
+    </div>
+  </div>
+  <div class="ln-book only-book">
+    <p id="lnBookEmpty" class="ln-empty">No ideas yet. Point the Lens at one thing: a fork, a leaf, a key, a teacup. Press the round button to keep the idea.</p>
+    <div class="ln-grid" id="lnGrid"></div>
+    <footer class="ln-bookfoot"><button id="lnOpenPack">Open ideas file</button><button id="lnSend" class="primary">Send to computer</button></footer>
+  </div>
+  <div class="ln-toast" id="lnToast" hidden></div>
+  <input type="file" id="lnFile" accept="image/*" hidden>
+  <input type="file" id="lnPack" accept=".json,application/json" hidden>
+</dialog>
+
 <dialog id="dlgStudio" class="studio">
   <header class="st-top">
     <h2>Picture studio</h2>
@@ -465,6 +513,8 @@
       <p><b>Draw X</b> adds or removes DCs. <b>Slants</b> (/ // \ \\ Ʌ Ѧ) place slanted and together DCs. <b>Erase</b> turns a box back into SC.</p>
       <h3>Paint the look</h3>
       <p>With <b>Look</b> and <b>Fill</b> you paint what the fabric should look like, in A or B — the app puts the X in the row above for you. A <b>New</b> pattern starts as a plain background (choose <i>Plain background</i>), so you just paint your pattern colour on; choose <i>Stripes</i> to start from plain A and B rows instead. Red boxes in the chart are stacked DCs that can't be worked; the <b>Check</b> tab lists them.</p>
+      <h3>The Lens &amp; the Sketchbook</h3>
+      <p>The round mosaic button in the corner (on the phone) opens the <b>Lens</b>: point the camera at one thing (a fork, a leaf, a key, a teacup) and see it live as crocheted fabric in your two yarns. Try a style (Natural, Nordic, Bauhaus, Line, Negative) and a layout (as it is, mirror, kaleidoscope, repeat ×3); swipe sideways on the fabric to change the layout. Press the round button to keep the moment. Tap <b>Circle it</b> and draw a loop round the thing with your finger: only that is kept, and it fills the fabric. <b>Keep</b> puts the idea in the <b>Sketchbook</b>; <b>Make the pattern</b> turns it into a chart. In the Sketchbook, <b>Send to computer</b> makes one ideas file to AirDrop; on the computer, open it under Sketchbook → <b>Open ideas file</b>.</p>
       <h3>From a photo</h3>
       <p><b>From a photo</b> (or <i>Start from a photo</i> under New) takes or opens a photo and shows eight ideas at once: shapes, detail, outline, simple, mirrored, kaleidoscope and two border repeats. Each is already crochetable. Tap the photo to choose the middle, slide for more or fewer stitches, try the photo's own colours, then <b>Make the pattern</b> — or <b>Fine-tune</b> to paint on it in the picture studio.</p>
       <h3>Sizes, lines &amp; frame</h3>

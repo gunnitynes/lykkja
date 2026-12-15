@@ -4,6 +4,7 @@
 // then make the pattern — or fine-tune it in the picture studio.
 import * as M from './model.js';
 import { loadImage } from './image.js';
+import { crochetable } from './seed.js';
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -166,17 +167,8 @@ export function photoColours(ph, rect, bgDark) {
 
 // a project from a design (1 = pattern colour), DCs solved
 export function build(want, gw, gh, { rep = 0, colours, name, gauge }) {
-  // end on a background row: an even chart ends on a pattern-colour row that
-  // nothing covers, a stripe along the top
-  if (gh % 2 === 0) { const w2 = new Uint8Array(gw * (gh + 1)); w2.set(want); want = w2; gh++; }
-  // In mosaic a stitch that shows its row's OTHER colour is a DC from the row
-  // above, and two of those can't sit one on top of the other. Where they
-  // would, the pattern colour wins (thin lines thicken instead of breaking).
-  want = want.slice();
-  for (let r = 0; r + 1 < gh; r++) for (let x = 0; x < gw; x++) {
-    const i = r * gw + x, j = i + gw;
-    if (want[i] !== r % 2 && want[j] !== (r + 1) % 2) { if (want[i]) want[j] = 1; else want[i] = 1; }
-  }
+  // background rows where needed at the bottom and top, and no stacked DCs
+  ({ want, h: gh } = crochetable(want, gw, gh));
   const p = M.newProject({ name, pre: 0, size: rep || gw, count: rep ? Math.round(gw / rep) : 1, post: 0, rows: gh, plain: true });
   p.yarns[0].hex = colours[0]; p.yarns[1].hex = colours[1];
   if (gauge) p.gauge = { ...gauge };

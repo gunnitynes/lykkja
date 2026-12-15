@@ -8,6 +8,7 @@ import * as EX from './export.js';
 import * as DB from './store.js';
 import { initStudio } from './studio.js';
 import { initPhoto } from './photo.js';
+import { initLens } from './lens.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1315,22 +1316,25 @@ const studio = initStudio({
   },
 });
 $('#btnPicture').onclick = () => studio.open();
-$('#btnStudioLogo').onclick = () => studio.open();
+$('#btnStudioLogo').onclick = () => lens.open('live');
 
 // ---------------- pattern from a photo ----------------
-const photo = initPhoto({
-  getP: () => S.p,
-  toast,
-  async make(p, tune, idea) {
-    await saveNow();
-    p.name = `${idea.name} from a photo`;
-    openProject(p);
-    setTool('paint'); setBrush(1);
-    await saveNow();
-    if (tune) studio.open();
-    else toast(p.simplified ? `${p.w} st × ${p.h} rows. ${p.simplified} stitch${p.simplified > 1 ? 'es were' : ' was'} simplified so every DC can be worked.` : `${p.w} st × ${p.h} rows — every DC can be worked.`, 3600);
-  },
-});
+async function makeFromIdea(p, tune, idea) {
+  await saveNow();
+  p.name = idea.title || `${idea.name} from a photo`;
+  openProject(p);
+  setTool('paint'); setBrush(1);
+  await saveNow();
+  if (tune) studio.open();
+  else toast(p.simplified ? `${p.w} st × ${p.h} rows. ${p.simplified} stitch${p.simplified > 1 ? 'es were' : ' was'} simplified so every DC can be worked.` : `${p.w} st × ${p.h} rows — every DC can be worked.`, 3600);
+}
+const photo = initPhoto({ getP: () => S.p, toast, make: makeFromIdea });
+const lensToast = (t, ms = 2000) => {
+  const el = $('#lnToast'); el.textContent = t; el.hidden = false;
+  clearTimeout(lensToast.t); lensToast.t = setTimeout(() => (el.hidden = true), ms);
+};
+const lens = initLens({ getP: () => S.p, toast: lensToast, make: makeFromIdea });
+$('#btnBook').onclick = () => lens.open('book');
 $('#btnPhoto').onclick = () => photo.open();
 $('#nPhoto').onclick = () => { $('#dlgNew').close(); photo.open(); };
 function openPicture(file) { studio.open(file); }
