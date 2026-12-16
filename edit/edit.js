@@ -108,14 +108,112 @@ function drawPicks() {
   });
 }
 
+// Her own order, saved as data.order. Without one: newest first, as on the website.
+// Patterns that are not in her order yet (new on Ravelry) come first.
+const newest = (a, b) => (b.year || 0) - (a.year || 0) || (b.created || '').localeCompare(a.created || '');
+function ordered() {
+  const at = new Map((data.order || []).map((s, i) => [s, i]));
+  return [...patterns].sort((a, b) => (at.get(a.slug) ?? -1) - (at.get(b.slug) ?? -1) || newest(a, b));
+}
+function setOrder(slugs) { data.order = slugs; changed(); drawPatterns(); }
+
 function drawPatterns() {
   const hidden = new Set(data.hidden = data.hidden || []);
-  $('#pats').innerHTML = patterns.map(p => `<button class="pat${hidden.has(p.slug) ? ' off' : ''}" data-s="${esc(p.slug)}" title="${hidden.has(p.slug) ? 'Show on the website' : 'Hide from the website'}">
-    <img src="${esc(p.img)}" alt="" loading="lazy"><span>${esc(p.title)}</span></button>`).join('');
-  $('#pats').querySelectorAll('.pat').forEach(b => b.onclick = () => {
-    const s = b.dataset.s;
-    data.hidden = hidden.has(s) ? data.hidden.filter(x => x !== s) : [...data.hidden, s];
+  $('#newest').hidden = !(data.order || []).length;
+  $('#pats').innerHTML = ordered().map(p => `<button class="pat${hidden.has(p.slug) ? ' off' : ''}" data-s="${esc(p.slug)}" title="Drag to move. Click to ${hidden.has(p.slug) ? 'show on' : 'hide from'} the website.">
+    <img src="${esc(p.img)}" alt="" loading="lazy" draggable="false"><span>${esc(p.title)}</span></button>`).join('');
+}
+$('#newest').onclick = () => { delete data.order; changed(); drawPatterns(); };
+
+// ---------------- moving patterns ----------------
+// Mouse: drag at once. Touch: hold a moment first, so a swipe still scrolls the page.
+// The tiles change place with CSS `order` while dragging; the list is rebuilt on drop.
+{
+  const box = $('#pats');
+  let d = null, dropped = 0;
+  const slugs = () => [...box.children].map(x => x.dataset.s);
+  const begin = () => {
+    clearTimeout(d.hold);
+    const tiles = [...box.children], r = d.el.getBoundingClientRect();
+    Object.assign(d, {
+      on: true, tiles, list: [...tiles], from: tiles.indexOf(d.el), to: tiles.indexOf(d.el), dx: d.x - r.left, dy: d.y - r.top,
+      slots: tiles.map(t => { const q = t.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + scrollY + q.height / 2 }; }),
+    });
+    d.ghost = d.el.cloneNode(true);
+    d.ghost.className += ' ghost'; d.ghost.style.width = `${r.width}px`;
+    document.body.append(d.ghost);
+    d.el.classList.add('gap'); document.body.classList.add('moving');
+    tick();
+  };
+  const place = () => {
+    d.ghost.style.transform = `translate(${d.x - d.dx}px, ${d.y - d.dy}px) scale(1.06)`;
+    let to = 0, best = Infinity;
+    d.slots.forEach((s, i) => { const v = Math.hypot(s.x - d.x, s.y - d.y - scrollY); if (v < best) { best = v; to = i; } });
+    if (to === d.to) return;
+    const was = d.tiles.map(t => [t.offsetLeft, t.offsetTop]);
+    d.to = to;
+    d.list = d.tiles.filter(t => t !== d.el); d.list.splice(to, 0, d.el);
+    d.list.forEach((t, i) => { t.style.order = i; });
+    d.tiles.forEach((t, i) => {
+      const x = was[i][0] - t.offsetLeft, y = was[i][1] - t.offsetTop;
+      if (x || y) t.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+    });
+  };
+  const tick = () => {
+    if (!d || !d.on) return;
+    const up = 150 - d.y, down = d.y - (innerHeight - 90); // near the top or bottom edge the page scrolls along
+    if (up > 0) scrollBy(0, -Math.min(18, up / 5)); else if (down > 0) scrollBy(0, Math.min(18, down / 5));
+    place();
+    requestAnimationFrame(tick);
+  };
+  const end = keep => {
+    if (!d) return;
+    clearTimeout(d.hold);
+    const was = d; d = null;
+    if (!was.on) return;
+    dropped = performance.now();
+    was.ghost.remove(); document.body.classList.remove('moving');
+    if (keep && was.to !== was.from) setOrder(was.list.map(t => t.dataset.s)); else drawPatterns();
+  };
+  box.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.pat');
+    if (!el || e.button !== 0 || d) return;
+    d = { el, id: e.pointerId, touch: e.pointerType !== 'mouse', x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+    if (d.touch) d.hold = setTimeout(() => { if (d) { begin(); navigator.vibrate?.(12); } }, 320);
+  });
+  addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (d.on) return;
+    const far = Math.hypot(d.x - d.x0, d.y - d.y0);
+    if (d.touch ? far > 10 : far > 6) { if (d.touch) end(false); else begin(); }
+  });
+  addEventListener('pointerup', e => { if (d && e.pointerId === d.id) end(true); });
+  addEventListener('pointercancel', e => { if (d && e.pointerId === d.id) end(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && d) end(false); });
+  box.addEventListener('touchmove', e => { if (d && d.on) e.preventDefault(); }, { passive: false });
+  box.addEventListener('contextmenu', e => { if (d && d.touch) e.preventDefault(); });
+
+  box.addEventListener('click', e => {
+    const el = e.target.closest('.pat');
+    if (!el || performance.now() - dropped < 300) return;
+    const s = el.dataset.s;
+    data.hidden = data.hidden.includes(s) ? data.hidden.filter(x => x !== s) : [...data.hidden, s];
     changed(); drawPatterns();
+    box.querySelector(`[data-s="${CSS.escape(s)}"]`).focus({ preventScroll: true });
+  });
+  // with the keyboard: the arrow keys move the chosen pattern
+  box.addEventListener('keydown', e => {
+    const el = e.target.closest('.pat'); if (!el || d) return;
+    const cols = getComputedStyle(box).gridTemplateColumns.split(' ').length;
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const list = slugs(), i = list.indexOf(el.dataset.s), to = Math.max(0, Math.min(list.length - 1, i + by));
+    if (to === i) return;
+    list.splice(to, 0, list.splice(i, 1)[0]);
+    setOrder(list);
+    box.querySelector(`[data-s="${CSS.escape(el.dataset.s)}"]`).focus();
   });
 }
 

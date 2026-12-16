@@ -7,7 +7,7 @@
 <title>Edit the website — Tinna</title>
 <link rel="icon" type="image/png" href="../site/favicon.png">
 <link rel="stylesheet" href="../studio/css/fonts.css">
-<link rel="stylesheet" href="edit.css">
+<link rel="stylesheet" href="edit.css?v=3">
 </head>
 <body>
 
@@ -60,10 +60,11 @@
 
     <section class="panel">
       <h2>Patterns</h2>
-      <p class="hint">New patterns from your Ravelry store appear here by themselves, twice a day. Click a pattern to hide it from the website (or show it again).</p>
+      <p class="hint">New patterns from your Ravelry store appear here by themselves, twice a day.<br>Drag a pattern to move it (on a phone, hold it first). The first 12 show right away on the website. Click a pattern to hide it or show it again.</p>
       <div class="pats" id="pats"></div>
       <div class="row">
         <button id="refresh" class="btn">Check Ravelry now</button>
+        <button id="newest" class="btn" hidden>Go back to newest first</button>
         <span id="refreshMsg" class="hint"></span>
       </div>
     </section>
@@ -72,6 +73,6 @@
   </main>
 </div>
 
-<script type="module" src="edit.js?v=2"></script>
+<script type="module" src="edit.js?v=3"></script>
 </body>
 </html>

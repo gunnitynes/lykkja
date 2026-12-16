@@ -49,13 +49,19 @@ main { max-width: 820px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 40px) 60
 .pick img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; background: var(--line); display: block; margin-bottom: 8px; }
 .pick select { font-size: 13px; padding: 7px 8px; }
 .pats { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.pat { position: relative; border: 0; padding: 0; background: none; text-align: left; cursor: pointer; }
+.pat { position: relative; display: block; align-self: start; border: 0; padding: 0; background: none; text-align: left; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.pat img { pointer-events: none; }
+.pat:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; border-radius: 6px; }
+.pat.gap > * { opacity: .18; }
+.pat.ghost { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; }
+.pat.ghost img { box-shadow: 0 14px 34px rgba(0, 0, 0, .35); }
+.moving, .moving .pat { cursor: grabbing; }
 .pat img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 6px; display: block; background: var(--line); transition: opacity .15s, filter .15s; }
 .pat span { display: block; font-size: 12px; line-height: 1.3; margin-top: 5px; }
 .pat.off img { opacity: .3; filter: grayscale(1); }
 .pat.off span { color: var(--ink3); text-decoration: line-through; }
 .pat.off::after { content: "Hidden"; position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: 99px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 600; }
-.row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
 .row .hint { margin: 0; }
 .foot { text-align: center; }
 @media (max-width: 700px) {

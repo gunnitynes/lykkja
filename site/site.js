@@ -9,7 +9,7 @@
 
   // ---------------- patterns & videos ----------------
   const STEP = 12;
-  let patterns = [], kind = 'all', open = false;
+  let patterns = [], her = new Map(), kind = 'all', open = false;
   const CAL = p => /\bCAL\b/.test(p.title);
   // Ravelry's categories, gathered into the few a visitor looks for
   const GROUP = {
@@ -37,6 +37,12 @@
     if (t.about) $('#aboutText').innerHTML = t.about.split(/\n\s*\n/).map(p => `<p>${esc(p.trim())}</p>`).join('');
     const hidden = new Set(t.hidden || []);
     patterns = d.patterns.filter(p => !hidden.has(p.slug));
+    // her own order (dragged in the website editor) is what visitors see first
+    if ((t.order || []).length) {
+      her = new Map(t.order.map((s, i) => [s, i]));
+      $('#sort').insertAdjacentHTML('afterbegin', '<option value="her">Featured</option>');
+      $('#sort').value = 'her';
+    }
     $('#nPatterns').textContent = `${patterns.length} patterns`;
 
     const pick = (t.heroPicks || []).map(s => patterns.find(p => p.slug === s)).filter(Boolean).slice(0, 3);
@@ -79,7 +85,10 @@
     const q = $('#q').value.trim().toLowerCase(), sort = $('#sort').value;
     let list = patterns.filter(p => isKind(p, kind) && (!q || p.title.toLowerCase().includes(q)));
     if (sort === 'az') list.sort((a, b) => a.title.localeCompare(b.title, 'is'));
-    if (sort === 'new') list.sort((a, b) => year(b) - year(a) || (b.created || '').localeCompare(a.created || ''));
+    const newest = (a, b) => year(b) - year(a) || (b.created || '').localeCompare(a.created || '');
+    if (sort === 'new') list.sort(newest);
+    // new patterns she has not placed yet come first
+    if (sort === 'her') list.sort((a, b) => (her.get(a.slug) ?? -1) - (her.get(b.slug) ?? -1) || newest(a, b));
     const short = !open && !q && list.length > STEP + 4;
     $('#grid').innerHTML = (short ? list.slice(0, STEP) : list).map(p => `<a class="card" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
       <span class="ph"><picture>${wide(p) ? `<source media="(min-width: 641px)" srcset="${esc(p.big[0])}">` : ''}<img src="${esc(p.img)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></picture></span>
