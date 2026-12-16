@@ -20,7 +20,7 @@
   {
    "slug": "queen-cal",
    "title": "Queen CAL",
-   "fav": 12874,
+   "fav": 12875,
    "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/723198890/116711218_291893868896139_3567555202630112624_n_medium2.jpg",
    "cat": [
     "Blanket",
@@ -37,7 +37,7 @@
   {
    "slug": "terrazzo-afghan",
    "title": "Terrazzo Afghan",
-   "fav": 12756,
+   "fav": 12757,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/512857664/DSC00034_medium2.jpg",
    "cat": [
     "Blanket",
@@ -54,7 +54,7 @@
   {
    "slug": "azul-9",
    "title": "AZUL",
-   "fav": 10705,
+   "fav": 10706,
    "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/855791152/51B14C31-DC46-4DD5-B9F8-E93337FB1BFD_medium2.jpeg",
    "cat": [
     "Chart"
@@ -70,7 +70,7 @@
   {
    "slug": "montana-7",
    "title": "Montana",
-   "fav": 9988,
+   "fav": 9989,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/746867285/DSC01895_medium2.jpg",
    "cat": [
     "Blanket",
@@ -87,7 +87,7 @@
   {
    "slug": "fiesta-cal",
    "title": "Fiesta CAL",
-   "fav": 9950,
+   "fav": 9951,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/690732375/IMG_0432_medium2.jpeg",
    "cat": [
     "Blanket",
@@ -121,7 +121,7 @@
   {
    "slug": "amma-cal",
    "title": "AMMA CAL",
-   "fav": 7240,
+   "fav": 7241,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/804486100/amma_cal_11_medium2.jpg",
    "cat": [
     "Blanket",
@@ -172,7 +172,7 @@
   {
    "slug": "indiana-afghan",
    "title": "Indiana Afghan",
-   "fav": 6629,
+   "fav": 6630,
    "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/586770147/IMG_4591_medium2.JPG",
    "cat": [
     "Blanket",
@@ -303,7 +303,7 @@
   {
    "slug": "rubik",
    "title": "Rubik",
-   "fav": 3117,
+   "fav": 3118,
    "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/933228711/IMG_1524_medium2.jpeg",
    "cat": [
     "Blanket",
@@ -370,7 +370,7 @@
   {
    "slug": "glerbrot-4",
    "title": "Glerbrot",
-   "fav": 2732,
+   "fav": 2733,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/925752031/349027361_261638483047488_3806049225484476684_n_medium2.jpg",
    "cat": [
     "Blanket",
@@ -621,7 +621,7 @@
   {
    "slug": "solstice-cal",
    "title": "Solstice CAL",
-   "fav": 1066,
+   "fav": 1070,
    "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/1173681231/WhatsApp_Image_2026-10-11_at_22.12.32_medium2.jpeg",
    "cat": [
     "Neck / Torso",
@@ -920,7 +920,7 @@
   {
    "slug": "luz-cal",
    "title": "LUZ CAL",
-   "fav": 227,
+   "fav": 228,
    "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/1099165260/c132b8f3-7a4b-4a19-b97e-c8dd02bf6ad0_medium2.jfif",
    "cat": [
     "Decorative",
@@ -971,6 +971,11 @@
  ],
  "videos": [
   {
+   "id": "CnmO_FAGaUk",
+   "title": "Yuletide with Tinna - 2026  pt. 2",
+   "date": "2026-12-16"
+  },
+  {
    "id": "W2ccVjfKjSI",
    "title": "Finishing up a new blanket",
    "date": "2026-12-15"
@@ -994,11 +999,6 @@
    "id": "rcYW2UFirRE",
    "title": "M m m. Trimming those ends. Such fun!",
    "date": "2026-11-17"
-  },
-  {
-   "id": "j4a2aASIW4c",
-   "title": "Solstice CAL - part 5",
-   "date": "2026-11-15"
   }
  ]
 }
