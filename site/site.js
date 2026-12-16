@@ -43,9 +43,13 @@
     for (const p of patterns) { if (pick.length >= 3) break; if (!pick.includes(p)) pick.push(p); }
     // the light photo first, the full-size one over it when it arrives
     const phone = matchMedia('(max-width: 640px)').matches;
-    $('#heroPhotos').innerHTML = pick.map((p, i) => `<a href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
-      <span class="ph"><img class="low" src="${esc(p.img)}" alt="${esc(p.title)}"${i ? '' : ' fetchpriority="high"'}>${p.big && (!i || !phone) ? `<img src="${esc(p.big[0])}" alt="">` : ''}</span>
-      <span class="cap"><span class="t">${esc(p.title)}</span><span>${esc(note(p))}</span></span></a>`).join('');
+    pick.forEach((p, i) => {
+      const at = $('#heroPhotos').children[i];
+      if (at.dataset.img === p.img) return; // already there
+      at.outerHTML = `<a href="${RAV}${esc(p.slug)}" data-img="${esc(p.img)}" target="_blank" rel="noopener">
+      <span class="ph"><img class="low" src="${esc(p.img)}" alt="${esc(p.title)}">${p.big && (!i || !phone) ? `<img src="${esc(p.big[0])}" alt="">` : ''}</span>
+      <span class="cap"><span class="t">${esc(p.title)}</span><span>${esc(note(p))}</span></span></a>`;
+    });
     loaded($('#heroPhotos'));
 
     $('#kinds').innerHTML = KINDS.filter(([k]) => patterns.some(p => isKind(p, k)))

@@ -20,7 +20,9 @@ async function unseal(pw, sealed) {
   return dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(sealed.iv) }, key, unb64(sealed.ct)));
 }
 
-let token = localStorage.getItem(STORE);
+// The key is pasted into a prompt that shows nothing, so it can end up in there more than once: keep one.
+const oneKey = s => { const m = /github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}|gh[a-z]_[A-Za-z0-9]{36}/.exec(s || ''); return m ? m[0] : (s || '').trim() || null; };
+let token = oneKey(localStorage.getItem(STORE));
 const gh = (path, opts = {}) => fetch(API + path, {
   ...opts, cache: 'no-store',
   headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
@@ -34,6 +36,7 @@ function status(text, err = false, ms = 5000) {
 }
 
 // ---------------- the door ----------------
+let fromDoor = false;
 if (token) start();
 else {
   const form = $('#gateForm'), input = $('#gatePw'), msg = $('#gateMsg');
@@ -45,7 +48,8 @@ else {
       if (hex(await pbkdf2(input.value, GATE.salt, GATE.rounds)) !== GATE.key) throw 'pw';
       const r = await fetch('../data/admin.key.json', { cache: 'no-store' });
       if (!r.ok) throw 'nokey';
-      token = await unseal(input.value, await r.json());
+      token = oneKey(await unseal(input.value, await r.json()));
+      fromDoor = true;
       localStorage.setItem(STORE, token);
       $('#gate').hidden = true;
       start();
@@ -77,7 +81,7 @@ async function start() {
   $('#app').hidden = false;
   try { await load(); }
   catch (e) {
-    if (e === 'auth') { localStorage.removeItem(STORE); status('The saved key no longer works. Reload the page and enter the password again.', true, 0); return; }
+    if (e === 'auth') { localStorage.removeItem(STORE); status(fromDoor ? 'GitHub no longer accepts the saving key. Gunnar needs to make a new one.' : 'The saved key no longer works. Reload the page and enter the password again.', true, 0); return; }
     status('Could not load the website’s text. Check the internet connection and reload.', true, 0); return;
   }
   document.querySelectorAll('[data-f]').forEach(el => {

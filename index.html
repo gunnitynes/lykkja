@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://images4-h.ravelrycache.com">
 <link rel="preconnect" href="https://images4-g.ravelrycache.com">
 <link rel="preload" href="site/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="site/site.css?v=4">
+<link rel="stylesheet" href="site/site.css?v=5">
 </head>
 <body>
 <a class="skip" href="#patterns">Skip to the patterns</a>
@@ -41,11 +41,19 @@
 <main>
   <section class="hero">
     <h1 id="name"><span data-t="first">Tinna</span> <span data-t="rest">Thorudottir Thorvaldar</span></h1>
-    <div class="intro">
-      <p class="role" data-t="kicker">Mosaic crochet designer, Iceland</p>
-      <p class="lead" data-t="lead">Colourful mosaic blankets, crochet-alongs, sweaters, bags and mittens. Patterns on Ravelry, with step-by-step videos on YouTube.</p>
+    <div class="stage">
+      <div class="intro">
+        <p class="role" data-t="kicker">Mosaic crochet designer, Iceland</p>
+        <p class="lead" data-t="lead">Colourful mosaic blankets, crochet-alongs, sweaters, bags and mittens. Patterns on Ravelry, with step-by-step videos on YouTube.</p>
+      </div>
+      <div class="trio" id="heroPhotos">
+        <!-- the first photo is here from the start, so the page opens complete; site.js changes it if another is chosen -->
+        <a href="https://www.ravelry.com/patterns/library/havana-afghan-cal" data-img="https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/549697001/simynstra_islandi_medium2.jpg" target="_blank" rel="noopener">
+          <span class="ph"><img class="low" src="https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/549697001/simynstra_islandi_medium2.jpg" alt="Havana Afghan CAL" fetchpriority="high" onload="this.classList.add('in')"><img src="https://images4-a.ravelrycache.com/uploads/TinnaThorudottir/549697001/simynstra_islandi.jpg" alt="" onload="this.classList.add('in')"></span>
+          <span class="cap"><span class="t">Havana Afghan CAL</span><span>Blanket, 2016</span></span></a>
+        <div class="ph"></div><div class="ph"></div>
+      </div>
     </div>
-    <div class="trio" id="heroPhotos"><div class="ph"></div><div class="ph"></div><div class="ph"></div></div>
   </section>
 
   <section class="section" id="patterns">
@@ -93,6 +101,6 @@
 
 <div id="door" class="door" hidden><canvas id="doorCv"></canvas></div>
 
-<script src="site/site.js?v=4" defer></script>
+<script src="site/site.js?v=5" defer></script>
 </body>
 </html>
