@@ -8,85 +8,92 @@
 <title>Tinna Thorudottir Thorvaldar — mosaic crochet</title>
 <meta name="description" content="Mosaic crochet patterns, crochet-alongs and videos by Tinna Thorudottir Thorvaldar, Iceland.">
 <link rel="icon" type="image/png" href="site/favicon.png">
-<link rel="stylesheet" href="studio/css/fonts.css">
-<link rel="stylesheet" href="site/site.css">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tinna.art/">
+<meta property="og:title" content="Tinna Thorudottir Thorvaldar">
+<meta property="og:description" content="Mosaic crochet patterns, crochet-alongs and videos from Iceland.">
+<meta property="og:image" content="https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/690732375/IMG_0432.jpeg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="preconnect" href="https://images4-h.ravelrycache.com">
+<link rel="preconnect" href="https://images4-g.ravelrycache.com">
+<link rel="preload" href="site/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site/site.css?v=3">
 </head>
 <body>
+<a class="skip" href="#patterns">Skip to the patterns</a>
 
-<header class="bar">
-  <button id="home" class="home" aria-label="Tinna — home">
-    <span class="ring" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22"/></svg></span>
-    <img class="logo" src="site/logo.png" alt="" width="36" height="36">
-    <span class="home-word">Tinna</span>
+<header class="bar" id="bar">
+  <button id="home" class="home" aria-label="Tinna, home">
+    <span class="mark">
+      <span class="ring" aria-hidden="true"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="26"/></svg></span>
+      <img class="logo" src="site/logo.png" alt="" width="44" height="44">
+    </span>
+    <span class="home-word" aria-hidden="true">Tinna Thorudottir Thorvaldar</span>
   </button>
-  <nav class="nav">
+  <nav class="nav" aria-label="Main">
     <a href="#patterns">Patterns</a>
     <a href="#videos">Videos</a>
     <a href="#about">About</a>
-    <a class="pill" href="https://www.ravelry.com/stores/tinna-thorudottir-designs" target="_blank" rel="noopener">Shop on Ravelry</a>
+    <a class="shop" href="https://www.ravelry.com/stores/tinna-thorudottir-designs" target="_blank" rel="noopener">Shop<span class="wide"> on Ravelry</span></a>
   </nav>
 </header>
 
-<canvas id="band" class="band" aria-hidden="true"></canvas>
-
 <main>
   <section class="hero">
-    <div class="hero-text">
-      <p class="kicker" data-t="kicker">Mosaic crochet designer · Iceland</p>
-      <h1><span class="first" data-t="first">Tinna</span><span class="rest" data-t="rest">Thorudottir Thorvaldar</span></h1>
+    <h1 id="name"><span data-t="first">Tinna</span> <span data-t="rest">Thorudottir Thorvaldar</span></h1>
+    <div class="intro">
+      <p class="role" data-t="kicker">Mosaic crochet designer, Iceland</p>
       <p class="lead" data-t="lead">Colourful mosaic blankets, crochet-alongs, sweaters, bags and mittens. Patterns on Ravelry, with step-by-step videos on YouTube.</p>
-      <div class="cta">
-        <a class="btn primary" href="#patterns">See the patterns</a>
-        <a class="btn" href="https://www.youtube.com/channel/UCCLETbuS9Y_v1o2BpSjj-oA" target="_blank" rel="noopener">Watch on YouTube</a>
-      </div>
-      <dl class="figures" id="figures"></dl>
     </div>
-    <div class="hero-art" id="heroPhotos"></div>
+    <div class="trio" id="heroPhotos"><div class="ph"></div><div class="ph"></div><div class="ph"></div></div>
   </section>
 
   <section class="section" id="patterns">
     <div class="sec-head">
       <h2>Patterns</h2>
       <div class="tools">
-        <input id="q" type="search" placeholder="Find a pattern" aria-label="Find a pattern">
-        <div class="seg" id="sort"><button data-v="fav" class="on">Most loved</button><button data-v="az">A–Z</button></div>
+        <label class="find"><span class="vh">Find a pattern</span><input id="q" type="search" placeholder="Search"></label>
+        <label class="sort"><span class="vh">Sort by</span><select id="sort"><option value="new">Newest</option><option value="fav">Most popular</option><option value="az">A–Z</option></select></label>
       </div>
     </div>
+    <div class="kinds" id="kinds" role="group" aria-label="Type of pattern"></div>
     <div class="grid" id="grid"></div>
     <p class="none" id="none" hidden>No pattern by that name.</p>
+    <button class="all" id="all" hidden></button>
   </section>
 
-  <section class="section videos" id="videos">
-    <div class="sec-head">
-      <h2 data-t="videosTitle">Crochet along</h2>
-      <a class="more" href="https://www.youtube.com/channel/UCCLETbuS9Y_v1o2BpSjj-oA" target="_blank" rel="noopener">All videos on YouTube →</a>
+  <section class="videos" id="videos">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 data-t="videosTitle">Crochet along</h2>
+        <a class="line" href="https://www.youtube.com/channel/UCCLETbuS9Y_v1o2BpSjj-oA" target="_blank" rel="noopener">All videos on YouTube</a>
+      </div>
+      <div class="vids" id="vids"></div>
     </div>
-    <div class="vids" id="vids"></div>
   </section>
 
   <section class="section about" id="about">
-    <div class="about-card">
-      <h2>About</h2>
-      <div id="aboutText">
-      <p>Tinna designs mosaic crochet in Iceland. Each row is worked in a single colour, and the pattern grows out of the stitches themselves — no carrying yarn, no bobbins. In her crochet-alongs, a blanket comes out one part at a time, with a video for every part.</p>
+    <h2>About</h2>
+    <div class="about-text" id="aboutText">
+      <p>Tinna designs mosaic crochet in Iceland. Each row is worked in a single colour, and the pattern grows out of the stitches themselves, with no yarn to carry and no bobbins. In her crochet-alongs, a blanket comes out one part at a time, with a video for every part.</p>
       <p>Her patterns are sold on Ravelry, in English and Icelandic, and the videos on her YouTube channel walk through them stitch by stitch.</p>
-      </div>
-      <div class="links">
-        <a href="https://www.ravelry.com/stores/tinna-thorudottir-designs" target="_blank" rel="noopener"><b>Ravelry</b><span>Patterns</span></a>
-        <a href="https://www.youtube.com/channel/UCCLETbuS9Y_v1o2BpSjj-oA" target="_blank" rel="noopener"><b>YouTube</b><span>Videos &amp; CALs</span></a>
-        <a href="https://www.instagram.com/tinnahekl/" target="_blank" rel="noopener"><b>Instagram</b><span>@tinnahekl</span></a>
-      </div>
     </div>
+    <ul class="links">
+      <li><a href="https://www.ravelry.com/stores/tinna-thorudottir-designs" target="_blank" rel="noopener"><b>Ravelry</b><span id="nPatterns">All patterns</span></a></li>
+      <li><a href="https://www.youtube.com/channel/UCCLETbuS9Y_v1o2BpSjj-oA" target="_blank" rel="noopener"><b>YouTube</b><span>Videos and crochet-alongs</span></a></li>
+      <li><a href="https://www.instagram.com/tinnahekl/" target="_blank" rel="noopener"><b>Instagram</b><span>@tinnahekl</span></a></li>
+    </ul>
   </section>
 </main>
 
 <footer class="foot">
-  <canvas id="band2" class="band thin" aria-hidden="true"></canvas>
-  <p>© <span id="year"></span> Tinna Thorudottir Thorvaldar · Patterns © Tinna Thorudottir Thorvaldar · Photos from her Ravelry store</p>
+  <p>© <span id="year"></span> Tinna Thorudottir Thorvaldar</p>
+  <p>Photographs from her Ravelry store</p>
 </footer>
 
 <div id="door" class="door" hidden><canvas id="doorCv"></canvas></div>
 
-<script src="site/site.js" defer></script>
+<script src="site/site.js?v=3" defer></script>
 </body>
 </html>

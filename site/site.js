@@ -1,5 +1,5 @@
 // Tinna's front page: her patterns (from Ravelry), her videos (from YouTube),
-// mosaic-stitch bands, and a hidden door: hold HOME to open the studio.
+// and a hidden door: hold HOME to open the studio.
 (() => {
   const $ = s => document.querySelector(s);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -8,79 +8,99 @@
   $('#year').textContent = new Date().getFullYear();
 
   // ---------------- patterns & videos ----------------
-  let patterns = [], sort = 'fav';
+  const STEP = 12;
+  let patterns = [], kind = 'all', open = false;
+  const CAL = p => /\bCAL\b/.test(p.title);
+  // Ravelry's categories, gathered into the few a visitor looks for
+  const GROUP = {
+    Blanket: 'blanket', 'Afghan block': 'blanket',
+    Sweater: 'wear', 'Neck / Torso': 'wear', Hands: 'wear', Hat: 'wear', 'Feet / Legs': 'wear', Bag: 'wear',
+    Pillow: 'home', Containers: 'home', Decorative: 'home', Chart: 'chart', Edging: 'chart',
+  };
+  const KINDS = [['all', 'All'], ['cal', 'Crochet-alongs'], ['blanket', 'Blankets and squares'], ['wear', 'Clothing and bags'], ['home', 'For the home'], ['chart', 'Charts and borders']];
+  const isKind = (p, k) => k === 'all' || (k === 'cal' ? CAL(p) : GROUP[(p.cat || [])[0]] === k);
+  const LABEL = { 'Afghan block': 'Square', 'Purse / Handbag': 'Bag', 'Shawl / Wrap': 'Shawl', 'Beanie, Toque': 'Hat', Earflap: 'Hat', 'Hanging Ornament': 'Decoration', Pillow: 'Cushion', Containers: 'Baskets', Edging: 'Borders', Throw: 'Blanket', Bedspread: 'Blanket' };
+  const label = p => { const c = (p.cat || []).slice(-1)[0]; return c ? LABEL[c] || c : ''; };
+  const year = p => p.year || +(p.created || '').slice(0, 4) || 0;
+  const note = p => [label(p), year(p) || ''].filter(Boolean).join(', ');
+
   const fresh = u => fetch(`${u}?t=${Date.now() / 6e4 | 0}`).then(r => r.json());
+  // photos fade in when they have arrived
+  const loaded = box => box.querySelectorAll('img').forEach(i => {
+    const on = () => i.classList.add('in');
+    if (i.complete && i.naturalWidth) on(); else { i.addEventListener('load', on, { once: true }); }
+  });
+
   Promise.all([fresh('data/portfolio.json'), fresh('data/site.json').catch(() => ({}))]).then(([d, t]) => {
     // her own words (edited in the website editor)
     document.querySelectorAll('[data-t]').forEach(el => { if (t[el.dataset.t]) el.textContent = t[el.dataset.t]; });
     if (t.about) $('#aboutText').innerHTML = t.about.split(/\n\s*\n/).map(p => `<p>${esc(p.trim())}</p>`).join('');
     const hidden = new Set(t.hidden || []);
     patterns = d.patterns.filter(p => !hidden.has(p.slug));
-    const total = patterns.reduce((s, p) => s + p.fav, 0);
-    const cals = patterns.filter(p => /\bCAL\b/.test(p.title)).length;
-    $('#figures').innerHTML = [
-      [patterns.length, 'patterns on Ravelry'],
-      [`${Math.floor(total / 1000)}k`, 'favourites from makers'],
-      [cals, 'crochet-alongs'],
-    ].map(([n, l]) => `<div><dt>${n}</dt><dd>${l}</dd></div>`).join('');
-    const pick = (t.heroPicks || ['havana-afghan-cal', 'queen-cal', 'fiesta-cal']).map(s => patterns.find(p => p.slug === s)).filter(Boolean).slice(0, 3);
+    $('#nPatterns').textContent = `${patterns.length} patterns`;
+
+    const pick = (t.heroPicks || []).map(s => patterns.find(p => p.slug === s)).filter(Boolean).slice(0, 3);
     for (const p of patterns) { if (pick.length >= 3) break; if (!pick.includes(p)) pick.push(p); }
-    $('#heroPhotos').innerHTML = pick.map((p, i) => `<a class="ph${i}" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
-      <img src="${esc(p.img)}" alt="${esc(p.title)}"${i ? '' : ' fetchpriority="high"'}><span class="cap">${esc(p.title)}</span></a>`).join('');
+    // the light photo first, the full-size one over it when it arrives
+    const phone = matchMedia('(max-width: 640px)').matches;
+    $('#heroPhotos').innerHTML = pick.map((p, i) => `<a href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
+      <span class="ph"><img class="low" src="${esc(p.img)}" alt="${esc(p.title)}"${i ? '' : ' fetchpriority="high"'}>${p.big && (!i || !phone) ? `<img src="${esc(p.big[0])}" alt="">` : ''}</span>
+      <span class="cap"><span class="t">${esc(p.title)}</span><span>${esc(note(p))}</span></span></a>`).join('');
+    loaded($('#heroPhotos'));
+
+    $('#kinds').innerHTML = KINDS.filter(([k]) => patterns.some(p => isKind(p, k)))
+      .map(([k, l]) => `<button data-k="${k}" aria-pressed="${k === kind}">${l}</button>`).join('');
+    $('#kinds').querySelectorAll('button').forEach(b => b.onclick = () => {
+      kind = b.dataset.k; open = false;
+      $('#kinds').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+      renderGrid();
+    });
     renderGrid();
-    $('#vids').innerHTML = d.videos.map(v => `<a class="vid" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">
-      <div class="th"><img src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy"><span class="play"></span></div>
-      <p class="vt">${esc(v.title)}</p><p class="vd">${new Date(v.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p></a>`).join('');
-  });
-  function renderGrid() {
-    const q = $('#q').value.trim().toLowerCase();
-    let list = patterns.filter(p => !q || p.title.toLowerCase().includes(q));
-    if (sort === 'az') list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'is'));
-    $('#grid').innerHTML = list.map(p => `<a class="card" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
-      <div class="ph"><img src="${esc(p.img)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></div>
-      <div class="meta"><span class="t">${esc(p.title)}</span><span class="f">${p.fav.toLocaleString('en')}</span></div></a>`).join('');
-    $('#none').hidden = list.length > 0;
-  }
-  $('#q').addEventListener('input', renderGrid);
-  document.querySelectorAll('#sort button').forEach(b => b.onclick = () => {
-    sort = b.dataset.v;
-    document.querySelectorAll('#sort button').forEach(x => x.classList.toggle('on', x === b));
-    renderGrid();
+
+    // the newest crochet-along or pattern video large, the others beside it
+    const when = v => new Date(v.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const main = d.videos.find(v => /\bCAL\b|\bpart \d|pattern/i.test(v.title)) || d.videos[0];
+    const vid = (v, cls) => `<a class="vid ${cls}" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">
+      <div class="th"><img src="https://i.ytimg.com/vi/${esc(v.id)}/${cls ? 'maxresdefault' : 'mqdefault'}.jpg" alt="" loading="lazy"></div>
+      <div><span class="t">${esc(v.title)}</span><span class="d">${when(v)}</span></div></a>`;
+    $('#vids').innerHTML = vid(main, 'main') + `<div class="more-vids">${d.videos.filter(v => v !== main).slice(0, 4).map(v => vid(v, '')).join('')}</div>`;
+    const big = $('.vid.main img');
+    const small = () => { big.src = big.src.replace('maxresdefault', 'hqdefault'); };
+    big.addEventListener('error', small, { once: true });
   });
 
-  // ---------------- mosaic bands ----------------
-  // An overlay-mosaic look: every second row is cream, the rows between cycle
-  // through her colours, and a diamond motif "drops" each colour into its neighbour.
-  const COLOURS = ['#178c8c', '#c43a68', '#eeac2e', '#e2603e', '#6b3fa0', '#1f5e4a'];
-  const CREAM = '#e4d9c6';
-  // diamonds as tall as the band (rows), each with a window in the middle
+  // wide photos are cropped hard to fit, so they need the full-size file on a large screen
+  const wide = p => p.big && p.big[1] > p.big[2] * 1.1;
+  function renderGrid() {
+    const q = $('#q').value.trim().toLowerCase(), sort = $('#sort').value;
+    let list = patterns.filter(p => isKind(p, kind) && (!q || p.title.toLowerCase().includes(q)));
+    if (sort === 'az') list.sort((a, b) => a.title.localeCompare(b.title, 'is'));
+    if (sort === 'new') list.sort((a, b) => year(b) - year(a) || (b.created || '').localeCompare(a.created || ''));
+    const short = !open && !q && list.length > STEP + 4;
+    $('#grid').innerHTML = (short ? list.slice(0, STEP) : list).map(p => `<a class="card" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
+      <span class="ph"><picture>${wide(p) ? `<source media="(min-width: 641px)" srcset="${esc(p.big[0])}">` : ''}<img src="${esc(p.img)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></picture></span>
+      <span class="t">${esc(p.title)}</span><span class="k">${esc(note(p))}</span></a>`).join('');
+    loaded($('#grid'));
+    $('#none').hidden = list.length > 0;
+    $('#all').hidden = !short;
+    $('#all').textContent = `Show all ${list.length}`;
+  }
+  $('#q').addEventListener('input', renderGrid);
+  $('#sort').addEventListener('change', renderGrid);
+  $('#all').onclick = () => {
+    open = true; renderGrid();
+    $('#grid').children[STEP]?.focus({ preventScroll: true });
+  };
+
+  // her name moves into the bar once the large one has scrolled away
+  new IntersectionObserver(([e]) => $('#bar').classList.toggle('past', !e.isIntersecting), { rootMargin: '-76px 0px 0px' }).observe($('#name'));
+
+  // the diamond motif of the door, as tall as `rows`, with a window in the middle
   const motif = (x, r, rows = 12) => {
     const c = (rows - 1) / 2, P = rows + 4;
     const v = Math.abs((x % P) - P / 2) + Math.abs((r % rows) - c);
     return v <= c && !(v <= c - 3 && v > c - 5);
   };
-  function drawBand(cv, upto = Infinity) {
-    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-    if (!W || !H) return;
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const s = 7, rows = Math.ceil(H / s), cols = Math.ceil(W / s);
-    const rowColour = r => r % 2 ? COLOURS[((r - 1) / 2) % COLOURS.length] : CREAM;
-    g.clearRect(0, 0, W, H);
-    for (let r = 0; r < Math.min(rows, upto); r++) for (let x = 0; x < cols; x++) {
-      g.fillStyle = motif(x, r, rows) ? rowColour(r + 1) : rowColour(r);
-      g.fillRect(x * s, H - (r + 1) * s, s - 1, s - 1);
-    }
-  }
-  const bands = [$('#band'), $('#band2')];
-  function bandsIn() {
-    if (reduced) { bands.forEach(b => drawBand(b)); return; }
-    const t0 = performance.now(), rows = Math.ceil($('#band').clientHeight / 7);
-    const step = t => { const k = Math.min(1, (t - t0) / 900); bands.forEach(b => drawBand(b, Math.ceil(k * rows))); if (k < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  }
-  bandsIn();
-  let rz = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => bands.forEach(b => drawBand(b))); });
 
   // ---------------- the hidden door ----------------
   // A tap on HOME goes to the top. Holding it fills a ring; when the ring
@@ -121,7 +141,7 @@
     const step = t => {
       const k = Math.min(1, (t - start) / dur), upto = Math.ceil(k * rows);
       for (let r = done; r < upto; r++) for (let x = 0; x < cols; x++) {
-        g.fillStyle = motif(x, r) ? '#37c6c0' : '#1d1b22';
+        g.fillStyle = motif(x, r) ? '#ffffff' : '#12312f';
         g.fillRect(x * s, H - (r + 1) * s, s, s);
       }
       done = upto;
