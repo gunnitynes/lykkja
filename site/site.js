@@ -103,17 +103,15 @@
   };
 
   // ---------------- the hidden door ----------------
-  // A tap on HOME goes to the top. Holding it fills a ring; when the ring
-  // closes, mosaic rows sweep up the screen and the studio opens.
-  const home = $('#home'), HOLD = 1500, DELAY = 220;
-  let t0 = 0, tShow = 0, tOpen = 0, opened = false, prefetched = false;
-  home.style.setProperty('--hold', `${HOLD - DELAY}ms`);
-  const cancel = () => { clearTimeout(tShow); clearTimeout(tOpen); home.classList.remove('holding'); };
+  // A tap on HOME goes to the top. Holding it shows nothing at all (it is
+  // a secret, just for her); after a moment mosaic rows sweep up the screen and the studio opens.
+  const home = $('#home'), HOLD = 1500;
+  let t0 = 0, tOpen = 0, opened = false, prefetched = false;
+  const cancel = () => clearTimeout(tOpen);
   home.addEventListener('pointerdown', e => {
     if (e.button !== 0 || opened) return;
     t0 = performance.now();
     if (!prefetched) { const l = document.createElement('link'); l.rel = 'prefetch'; l.href = 'studio/'; document.head.appendChild(l); prefetched = true; }
-    tShow = setTimeout(() => home.classList.add('holding'), DELAY);
     tOpen = setTimeout(openDoor, HOLD);
     try { home.setPointerCapture(e.pointerId); } catch { /* fine */ }
   });
@@ -128,7 +126,6 @@
   home.addEventListener('click', e => { if (e.detail === 0) scrollTo({ top: 0 }); }); // keyboard
   function openDoor() {
     opened = true;
-    home.classList.remove('holding');
     const door = $('#door'), cv = $('#doorCv');
     door.hidden = false;
     const go = () => { location.href = 'studio/'; };
