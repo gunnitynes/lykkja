@@ -669,25 +669,94 @@ function updateIssuesPill() {
 $('#stIssues').onclick = () => { setTab('check'); showView('panel'); };
 
 // ----- preview
-const pv = { side: 'front', reps: null, tiles: 1, zoom: 1, last: null };
+const pv = { side: 'front', reps: 4, tiles: 1, zoom: 1, last: null };
 $$('#pvSide button').forEach(b => b.addEventListener('click', () => {
   pv.side = b.dataset.v; $$('#pvSide button').forEach(x => x.classList.toggle('on', x === b)); renderPreview();
 }));
-$('#pvReps').addEventListener('input', e => { pv.reps = clamp(+e.target.value || 1, 1, 40); renderPreview(); });
+// typing: an empty box is allowed while she types; it settles when she leaves it
+$('#pvReps').addEventListener('input', e => { const v = parseInt(e.target.value, 10); if (!v) return; pv.reps = clamp(v, 1, 40); renderPreview(); });
+$('#pvReps').addEventListener('change', e => { e.target.value = pv.reps; });
+$('#pvReps').addEventListener('focus', e => e.target.select());
 $('#pvTiles').addEventListener('input', e => { pv.tiles = clamp(+e.target.value || 1, 1, 10); renderPreview(); });
-$('#pvZoom').addEventListener('input', e => { pv.zoom = +e.target.value; renderPreview(); });
+// ----- preview zoom: slider, buttons, pinch, ctrl/⌘ + wheel (trackpad pinch), drag to move
+const ZMIN = 1, ZMAX = 8;
+let pvRaf = 0, pvWant = null;
+function pvZoomTo(z, cx, cy) {
+  const box = $('#fabricBox'), cv = $('#fabric'), r = box.getBoundingClientRect();
+  if (cx == null) { cx = r.width / 2; cy = r.height / 2; }
+  const fx = (box.scrollLeft + cx - cv.offsetLeft) / (cv.offsetWidth || 1);
+  const fy = (box.scrollTop + cy - cv.offsetTop) / (cv.offsetHeight || 1);
+  z = clamp(Math.round(z * 100) / 100, ZMIN, ZMAX);
+  if (z === pv.zoom) return;
+  pv.zoom = z; $('#pvZoom').value = z; $('#pvZoomPct').textContent = Math.round(z * 100) + '%';
+  renderPreview();
+  box.scrollLeft = fx * cv.offsetWidth + cv.offsetLeft - cx;
+  box.scrollTop = fy * cv.offsetHeight + cv.offsetTop - cy;
+}
+// many wheel/pinch events a frame: draw once per frame
+function pvZoomSoon(z, cx, cy) { pvWant = [z, cx, cy]; if (!pvRaf) pvRaf = requestAnimationFrame(() => { pvRaf = 0; pvZoomTo(...pvWant); }); }
+$('#pvZoom').addEventListener('input', e => pvZoomTo(+e.target.value));
+$('#pvZoomIn').onclick = () => pvZoomTo(pv.zoom * 1.4);
+$('#pvZoomOut').onclick = () => pvZoomTo(pv.zoom / 1.4);
+$('#pvZoomPct').onclick = () => pvZoomTo(1);
+{
+  const box = $('#fabricBox');
+  const at = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  box.addEventListener('wheel', e => {
+    if (!e.ctrlKey && !e.metaKey) return;          // plain wheel scrolls
+    e.preventDefault();
+    const target = (pvWant && pvRaf ? pvWant[0] : pv.zoom) * Math.exp(-clamp(e.deltaY, -50, 50) * 0.006);
+    pvZoomSoon(target, ...at(e));
+  }, { passive: false });
+  // pointers: two fingers pinch, one mouse/finger drags when zoomed in
+  const pts = new Map(); let pinch = null, drag = null;
+  box.addEventListener('pointerdown', e => {
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: pv.zoom }; drag = null;
+    } else if (pts.size === 1 && e.pointerType === 'mouse' && e.button === 0) {
+      drag = { x: e.clientX, y: e.clientY, sl: box.scrollLeft, st: box.scrollTop, moved: false };
+    }
+  });
+  box.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch && pts.size === 2) {
+      const [a, b] = [...pts.values()], r = box.getBoundingClientRect();
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      pvZoomSoon(pinch.z * d / pinch.d, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+      pv.dragged = true;
+    } else if (drag) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+      drag.moved = pv.dragged = true; box.classList.add('dragging');
+      box.scrollLeft = drag.sl - dx; box.scrollTop = drag.st - dy;
+    }
+  });
+  const up = e => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (!pts.size) { drag = null; box.classList.remove('dragging'); setTimeout(() => { pv.dragged = false; }, 0); }
+  };
+  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+  // Safari's own pinch events (it does not always send two pointers)
+  let gz = 1;
+  box.addEventListener('gesturestart', e => { e.preventDefault(); gz = pv.zoom; });
+  box.addEventListener('gesturechange', e => { e.preventDefault(); const r = box.getBoundingClientRect(); pvZoomSoon(gz * e.scale, e.clientX - r.left, e.clientY - r.top); });
+}
 function renderPreview() {
   if (S.tab !== 'preview') return;
   $('#pvRepsL').hidden = poly();
   $('#pvTilesL').hidden = poly() && S.p.poly.n !== 4;
   if (poly()) { pv.last = drawPolyFabric($('#fabric'), S.p, { tiles: pv.tiles, back: pv.side === 'back', zoom: pv.zoom }); pv.last.poly = true; return; }
-  const reps = pv.reps || S.p.repeat.count;
-  $('#pvReps').value = reps;
+  const reps = pv.reps || 4;
+  if (document.activeElement !== $('#pvReps')) $('#pvReps').value = reps;
   pv.last = drawFabric($('#fabric'), S.p, { reps, tiles: pv.tiles, back: pv.side === 'back', zoom: pv.zoom });
   pv.last.reps = reps;
 }
 $('#fabric').addEventListener('click', e => {
-  if (!pv.last) return;
+  if (!pv.last || pv.dragged) return;
   if (phone.matches) showView('chart');
   const rc = e.target.getBoundingClientRect();
   const s = pv.last.s, p = S.p;

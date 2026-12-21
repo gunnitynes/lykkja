@@ -689,3 +689,12 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
   .ln-bookic { display: block; }
   .ln-mode button { padding: 7px 11px; }
 }
+
+/* preview zoom: the fabric can be scrolled to every edge once it is bigger than the box */
+.fabric { display: flex; position: relative; touch-action: pan-x pan-y; overscroll-behavior: contain; }
+.fabric canvas { margin: auto; flex: none; }
+.fabric.dragging, .fabric.dragging canvas { cursor: grabbing; }
+.pv-zoom { display: inline-flex; align-items: center; gap: 4px; }
+.pv-zoom input[type=range] { width: 110px; }
+.pv-zoom button { min-width: 30px; padding-inline: 8px; }
+.pv-zoom .pv-pct { font-variant-numeric: tabular-nums; min-width: 52px; }

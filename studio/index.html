@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=22">
+<link rel="stylesheet" href="css/app.css?v=23">
 </head>
 <body>
 <header class="top">
@@ -111,12 +111,12 @@
     <div class="tabbody" data-body="preview">
       <div class="bar">
         <div class="seg" id="pvSide"><button data-v="front" class="on">Front</button><button data-v="back">Back</button></div>
-        <label class="mini" id="pvRepsL">Repeats <input type="number" id="pvReps" min="1" max="40" value="3"></label>
+        <label class="mini" id="pvRepsL">Repeats <input type="number" id="pvReps" min="1" max="40" value="4" inputmode="numeric"></label>
         <label class="mini" id="pvTilesL">Chart × <input type="number" id="pvTiles" min="1" max="10" value="1"></label>
-        <label class="mini">Zoom <input type="range" id="pvZoom" min="1" max="4" step="0.25" value="1"></label>
+        <span class="pv-zoom"><button class="sm ghost" id="pvZoomOut" title="Zoom out" aria-label="Zoom out">−</button><input type="range" id="pvZoom" min="1" max="8" step="0.05" value="1" aria-label="Zoom"><button class="sm ghost" id="pvZoomIn" title="Zoom in" aria-label="Zoom in">+</button><button class="sm ghost pv-pct" id="pvZoomPct" title="Fit the whole piece">100%</button></span>
       </div>
       <div class="fabric" id="fabricBox"><canvas id="fabric"></canvas></div>
-      <p class="hint">The front shows the mosaic; the back is striped. Click the fabric to find that stitch in the chart.</p>
+      <p class="hint">The front shows the mosaic; the back is striped. Pinch (or hold ⌘ and scroll) to zoom, drag to move around, click a stitch to find it in the chart.</p>
     </div>
 
     <div class="tabbody" data-body="written" hidden>
@@ -584,6 +584,6 @@
     <p class="gate-note">This computer will remember it.</p>
   </form>
 </div>
-<script type="module" src="js/gate.js?v=12"></script>
+<script type="module" src="js/gate.js?v=13"></script>
 </body>
 </html>
