@@ -8,7 +8,7 @@ import * as EX from './export.js';
 import * as DB from './store.js';
 import { initStudio } from './studio.js';
 import { initPhoto } from './photo.js';
-import { initLens } from './lens.js?v=4';
+import { initLens } from './lens.js?v=5';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];

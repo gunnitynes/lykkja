@@ -658,3 +658,6 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
   .ln-step button { width: 26px; }
   .ln-step span { min-width: 40px; }
 }
+
+/* the Lens choices: names only, four to a line */
+.ln-chips button { padding: 9px 1px; font-size: clamp(10px, 3.05vw, 13px); letter-spacing: -.01em; }

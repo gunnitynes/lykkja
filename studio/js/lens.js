@@ -96,24 +96,8 @@ export function initLens({ getP, toast, make }) {
 
   // chips
   // Bauhaus is left out of the Lens (an idea kept with it still opens as it was)
-  $('#lnStyles').innerHTML = S.STYLES.filter(s => s.id !== 'bauhaus').map(s => `<button data-v="${s.id}" title="${s.note}"><canvas class="ln-mini"></canvas><span>${s.name}</span></button>`).join('');
-  $('#lnLayouts').innerHTML = S.LAYOUTS.map(s => `<button data-v="${s.id}"><canvas class="ln-mini"></canvas><span>${s.name}</span></button>`).join('');
-  // each choice shows this picture made that way, so she can see before she taps
-  let miniT = 0;
-  function minis(force) {
-    if (!T.mask || (!force && performance.now() - miniT < 700)) return;
-    miniT = performance.now();
-    const { mask, gw, gh } = T.mask, c = cols();
-    const one = (cv, d) => {
-      cv.width = d.w; cv.height = d.h;
-      const g = cv.getContext('2d'), im = g.createImageData(d.w, d.h);
-      const rgb = c.map(h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
-      for (let i = 0; i < d.w * d.h; i++) { const k = rgb[d.want[i] ? 1 : 0]; im.data.set([k[0], k[1], k[2], 255], i * 4); }
-      g.putImageData(im, 0, 0);
-    };
-    $$('#lnStyles button').forEach(b => one(b.querySelector('canvas'), S.design(mask, gw, gh, { styleId: b.dataset.v, layout: T.layout })));
-    $$('#lnLayouts button').forEach(b => one(b.querySelector('canvas'), S.design(mask, gw, gh, { styleId: T.styleId, layout: b.dataset.v })));
-  }
+  $('#lnStyles').innerHTML = S.STYLES.filter(s => s.id !== 'bauhaus').map(s => `<button data-v="${s.id}" title="${s.note}"><span>${s.name}</span></button>`).join('');
+  $('#lnLayouts').innerHTML = S.LAYOUTS.map(s => `<button data-v="${s.id}"><span>${s.name}</span></button>`).join('');
   function chips() {
     $$('#lnStyles button').forEach(b => b.classList.toggle('on', b.dataset.v === T.styleId));
     $$('#lnLayouts button').forEach(b => b.classList.toggle('on', b.dataset.v === T.layout));
@@ -174,7 +158,6 @@ export function initLens({ getP, toast, make }) {
     T.res = { d, cr, empty: !sub.mask.some(v => v) };
     T.mask = { mask: sub.mask, gw, gh };
     paint();
-    minis(!steady);
   }
   function cols() {
     const c = T.colours === 'photo' && T.bg ? S.pickColours(T.bg, T.fg) : mine();
