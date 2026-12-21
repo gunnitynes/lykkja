@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=13">
+<link rel="stylesheet" href="css/app.css?v=14">
 </head>
 <body>
 <header class="top">
@@ -31,7 +31,7 @@
     <button id="btnNew" class="ghost">New</button>
     <button id="btnIdeas" class="ghost ideas" title="Make a pattern from a photo or your camera">Ideas <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
     <button id="btnInstall" class="install" title="Put Tinna on this computer: it gets its own icon and works without internet" hidden>Install Tinna</button>
-    <a class="ghost" href="../edit/" title="Change the words on your website">Website</a>
+    <a id="btnWebsite" class="ghost" href="../edit/" title="Change the words on your website">Website</a>
     <button id="btnHelp" class="ghost" title="How it works">Help</button>
     <button id="btnMore" class="icon more" title="More" aria-label="Menu"><svg class="dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><svg class="burger" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <button id="btnExport" class="primary">Export</button>
@@ -83,6 +83,10 @@
   <section class="chart-wrap">
     <div class="chart-scroll" id="chartScroll"><div id="chartSpacer"></div></div>
     <canvas id="chartCanvas"></canvas>
+    <div class="coach" id="coach" hidden>
+      <p><b>One finger</b> paints. <b>Two fingers</b> move and zoom the chart. Tap a <b>row number</b> for that row's options.</p>
+      <button id="coachOk" class="sm primary">Got it</button>
+    </div>
     <div class="status" id="status">
       <span id="stHover">Point at the chart · click a row number for row options</span>
       <span class="grow"></span>
@@ -574,6 +578,6 @@
     <p class="gate-note">This computer will remember it.</p>
   </form>
 </div>
-<script type="module" src="js/gate.js?v=2"></script>
+<script type="module" src="js/gate.js?v=3"></script>
 </body>
 </html>

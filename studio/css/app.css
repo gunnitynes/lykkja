@@ -611,3 +611,23 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
   /* a soft edge says the tool strip scrolls */
   .tools { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
 }
+
+/* ---------- phone: ideas first, painting first, a word on touch ---------- */
+.coach { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 5; display: flex; gap: 10px; align-items: center;
+  background: var(--ink); color: #fff; padding: 10px 12px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 13.5px; }
+.coach p { margin: 0; flex: 1; line-height: 1.4; }
+.coach b { font-weight: 650; }
+.coach button { flex: none; background: #fff; color: var(--ink); border-color: #fff; }
+@media (max-width: 760px) {
+  .tools > .tgroup:nth-child(2) { order: -1; }
+  .wl-cards button[data-w=lens] { order: -1; background: var(--ink); color: #fff; border-color: var(--ink); }
+  .wl-cards button[data-w=lens] small { color: #d8d4de; }
+  .wl-cards button[data-w=lens] .wl-ic { background: rgba(255,255,255,.14); }
+  .wl-cards button[data-w=new] { background: var(--card); color: var(--ink); border-color: var(--line2); order: 2; }
+  .wl-cards button[data-w=new] small { color: var(--ink2); }
+  .wl-cards button[data-w=new] .wl-ic { background: var(--accent-soft); }
+  .wl-cards button[data-w=photo] { order: 0; }
+  .wl-cards button[data-w=lib] { order: 1; }
+  .wl-cards button[data-w=sample] { order: 3; }
+  .welcome .wl-how { display: none; }
+}

@@ -1465,10 +1465,10 @@ async function boot() {
   if (!p) p = demoProject();
   openProject(p);
   setTab(S.tab);
-  setTool('x');
+  setTool(matchMedia('(max-width: 760px)').matches ? 'paint' : 'x'); // on a phone, start with the easy painting tool
   $('#tip').hidden = true;
   saveNow();
-  if (!localStorage.getItem('lykkja.welcomed')) showWelcome();
+  if (!localStorage.getItem('lykkja.welcomed')) showWelcome(); else coach();
   backupNote();
 }
 boot();
@@ -1516,14 +1516,25 @@ $$('#mnav button').forEach(b => b.addEventListener('click', () => {
   showView('panel');
 }));
 showView('chart');
+// the first time on a phone: how touch works on the chart
+function coach() {
+  if (!phone.matches || localStorage.getItem('lykkja.coached') || welcome.open) return;
+  $('#coach').hidden = false;
+}
+$('#coachOk').onclick = () => { $('#coach').hidden = true; localStorage.setItem('lykkja.coached', '1'); };
+welcome.addEventListener('close', () => setTimeout(coach, 300));
 // the buttons that do not fit the header go in the ⋯ menu
 $('#btnMore').addEventListener('click', e => {
   const phone = matchMedia('(max-width: 760px)').matches;
-  const items = (phone ? [$('#btnExport')] : []).concat([...$$('.top-actions .ghost')].filter(b => b.id !== 'btnIdeas' && !(phone && b.id === 'btnPicture')),
-    $('#btnInstall').hidden ? [] : [$('#btnInstall')]);
+  const B = id => ({ label: $(id).textContent.trim(), run: () => $(id).click() });
+  // on a phone, catching ideas comes first; the desk work after
+  const items = phone
+    ? [{ label: 'The Lens', run: () => lens.open('live') }, B('#btnBook'), B('#btnPhoto'), 'hr', B('#btnLib'), B('#btnNew'), B('#btnExport'), 'hr', B('#btnWebsite'), B('#btnHelp')]
+    : [...$$('.top-actions .ghost')].filter(b => b.id !== 'btnIdeas').map(b => ({ label: b.textContent.trim(), run: () => b.click() }));
+  if (!$('#btnInstall').hidden) items.push(B('#btnInstall'));
   const r = e.currentTarget.getBoundingClientRect();
-  showMenu(items.map((b, i) => `<button data-more="${i}">${esc(b.textContent.trim())}</button>`).join(''), r.right - 210, r.bottom + 6);
-  menu.querySelectorAll('[data-more]').forEach(x => x.addEventListener('click', () => { closeMenu(); items[+x.dataset.more].click(); }));
+  showMenu(items.map((b, i) => b === 'hr' ? '<hr>' : `<button data-more="${i}">${esc(b.label)}</button>`).join(''), r.right - 210, r.bottom + 6);
+  menu.querySelectorAll('[data-more]').forEach(x => x.addEventListener('click', () => { closeMenu(); items[+x.dataset.more].run(); }));
 });
 // the picture studio on a phone: the design or its settings, one at a time
 $$('#stMnav button').forEach(b => b.addEventListener('click', () => {
