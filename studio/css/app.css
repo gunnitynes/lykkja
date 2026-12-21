@@ -659,5 +659,33 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
   .ln-step span { min-width: 40px; }
 }
 
-/* the Lens choices: names only, four to a line */
-.ln-chips button { padding: 9px 1px; font-size: clamp(10px, 3.05vw, 13px); letter-spacing: -.01em; }
+/* ---------- the Lens: Things / Charts ---------- */
+.ln-mode { display: flex; background: rgba(255,255,255,.08); border-radius: 99px; padding: 3px; flex: none; }
+.ln-mode button { border: 0; background: none; border-radius: 99px; padding: 7px 14px; font-size: 14px; font-weight: 600; color: rgba(255,255,255,.75); }
+.ln-mode button.on { background: #f3efe8; color: #15131a; }
+.ln-gap { flex: 1; }
+.ln-bookic { width: 18px; height: 18px; display: none; }
+.ln-guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; display: none; }
+.ln-found { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; margin: 0; display: none; max-width: calc(100% - 24px);
+  background: rgba(15,13,20,.72); color: #fff; padding: 8px 14px; border-radius: 99px; font-size: 13.5px; text-align: center; backdrop-filter: blur(6px); }
+.ln-found:empty { display: none !important; }
+.ln-found.ok { background: #37c6c0; color: #10201f; font-weight: 600; }
+.ln-torch { position: absolute; top: 10px; right: 10px; z-index: 3; width: 40px; height: 40px; border-radius: 99px; border: 0; background: rgba(15,13,20,.6); display: none; place-items: center; padding: 0; }
+.ln-torch svg { width: 20px; height: 20px; }
+.ln-torch.on { background: #f3efe8; color: #15131a; }
+/* charts: the camera fills the stage */
+.lens[data-view=live][data-mode=charts] .ln-inset { inset: 0; width: 100%; height: 100%; opacity: 1; }
+.lens[data-view=live][data-mode=charts] .ln-inset video { object-fit: contain; }
+.lens[data-view=live][data-mode=charts] .ln-fabric { display: none; }
+.lens[data-view=live][data-mode=charts] .ln-guide { display: block; }
+.lens[data-view=live][data-mode=charts] .ln-found { display: block; }
+.lens[data-view=live][data-mode=charts] .ln-torch:not([hidden]) { display: grid; }
+.lens[data-view=live][data-mode=charts] #lnStyles,
+.lens[data-view=live][data-mode=charts] #lnLayouts,
+.lens[data-view=live][data-mode=charts] .ln-row,
+.lens[data-view=live][data-mode=charts] .ln-info { display: none; }
+@media (max-width: 380px) {
+  .ln-bookword { display: none; }
+  .ln-bookic { display: block; }
+  .ln-mode button { padding: 7px 11px; }
+}

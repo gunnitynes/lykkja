@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=20">
+<link rel="stylesheet" href="css/app.css?v=22">
 </head>
 <body>
 <header class="top">
@@ -366,10 +366,11 @@
 <dialog id="dlgLens" class="lens" data-view="live">
   <header class="ln-top">
     <button id="lnClose" class="ln-x" aria-label="Close">×</button>
-    <b class="ln-title only-live">Lens</b>
+    <span class="ln-mode only-live" id="lnMode"><button data-m="things">Things</button><button data-m="charts">Charts</button></span>
+    <span class="ln-gap only-live"></span>
     <input id="lnName" class="ln-name only-seed" placeholder="Name this idea" spellcheck="false">
     <b class="ln-title only-book">Sketchbook</b>
-    <button id="lnToBook" class="ln-pill not-book">Sketchbook <span id="lnCount" class="ln-count"></span></button>
+    <button id="lnToBook" class="ln-pill not-book" aria-label="Sketchbook"><svg class="ln-bookic" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg><span class="ln-bookword">Sketchbook</span> <span id="lnCount" class="ln-count"></span></button>
     <button id="lnToLens" class="ln-pill only-book">Lens</button>
   </header>
   <div class="ln-body not-book">
@@ -380,6 +381,9 @@
         <canvas id="lnStill"></canvas>
         <canvas id="lnDraw" class="ln-draw"></canvas>
       </div>
+      <canvas id="lnGuide" class="ln-guide"></canvas>
+      <p class="ln-found" id="lnFound"></p>
+      <button id="lnTorch" class="ln-torch" hidden aria-label="Light"><svg viewBox="0 0 24 24"><path d="M9 2h6l-1 7h4l-8 13 2-9H8z"/></svg></button>
       <div class="ln-nocam" id="lnNoCam" hidden><p>The camera isn’t available here.</p><button id="lnPickCam" class="primary">Choose a photo</button></div>
     </div>
     <p class="ln-info" id="lnInfo"></p>
@@ -508,7 +512,8 @@
       <h3>Paint the look</h3>
       <p>With <b>Look</b> and <b>Fill</b> you paint what the fabric should look like, in A or B — the app puts the X in the row above for you. A <b>New</b> pattern starts as a plain background (choose <i>Plain background</i>), so you just paint your pattern colour on; choose <i>Stripes</i> to start from plain A and B rows instead. Red boxes in the chart are stacked DCs that can't be worked; the <b>Check</b> tab lists them.</p>
       <h3>The Lens &amp; the Sketchbook</h3>
-      <p>The round mosaic button in the corner (on the phone) opens the <b>Lens</b>: point the camera at one thing (a fork, a leaf, a key, a teacup) and see it live as crocheted fabric in your two yarns. Try a style (Natural, Nordic, Bauhaus, Line, Negative) and a layout (as it is, mirror, kaleidoscope, repeat ×3); swipe sideways on the fabric to change the layout. Press the round button to keep the moment. Tap <b>Circle it</b> and draw a loop round the thing with your finger: only that is kept, and it fills the fabric. <b>Keep</b> puts the idea in the <b>Sketchbook</b>; <b>Make the pattern</b> turns it into a chart. A photo or screenshot of a <b>chart</b> is read square by square instead: X marks and numbers are left out, and its repeat and thick section lines come along (tap <i>Read as a picture</i> to treat it as a picture). In the Sketchbook, <b>Send to computer</b> makes one ideas file to AirDrop; on the computer, open it under Sketchbook → <b>Open ideas file</b>.</p>
+      <p>The round mosaic button in the corner (on the phone) opens the <b>Lens</b>: point the camera at one thing (a fork, a leaf, a key, a teacup) and see it live as crocheted fabric in your two yarns. Try a look (Natural, Nordic, Line, Negative) and a layout (as it is, mirror, kaleidoscope, repeat ×3); swipe sideways on the fabric to change the layout. Press the round button to keep the moment. Tap <b>Circle it</b> and draw a loop round the thing with your finger: only that is kept, and it fills the fabric. <b>Keep</b> puts the idea in the <b>Sketchbook</b>; <b>Make the pattern</b> turns it into a chart. A photo or screenshot of a <b>chart</b> is read square by square instead: X marks and numbers are left out, and its repeat and thick section lines come along (tap <i>Read as a picture</i> to treat it as a picture). In the Sketchbook, <b>Send to computer</b> makes one ideas file to AirDrop; on the computer, open it under Sketchbook → <b>Open ideas file</b>.</p>
+      <p><b>Charts</b> (at the top of the Lens) photographs a chart, printed or on a screen. Lay it flat in good light and fit all of it in the frame; the grid it finds is drawn over the picture, and when it has read the same squares three times it takes the picture by itself (or press the round button). The lightning button turns on the phone's light. If it says <i>move back</i> or <i>come closer</i>, the chart goes past the frame or is too small to read.</p>
       <h3>From a photo</h3>
       <p><b>From a photo</b> (or <i>Start from a photo</i> under New) takes or opens a photo and shows eight ideas at once: shapes, detail, outline, simple, mirrored, kaleidoscope and two border repeats. Each is already crochetable. Tap the photo to choose the middle, slide for more or fewer stitches, try the photo's own colours, then <b>Make the pattern</b> — or <b>Fine-tune</b> to paint on it in the picture studio.</p>
       <h3>Sizes, lines &amp; frame</h3>
@@ -579,6 +584,6 @@
     <p class="gate-note">This computer will remember it.</p>
   </form>
 </div>
-<script type="module" src="js/gate.js?v=8"></script>
+<script type="module" src="js/gate.js?v=12"></script>
 </body>
 </html>

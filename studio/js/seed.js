@@ -354,6 +354,12 @@ export function readChart(img) {
     const col = solid ? [median(aR), median(aG), median(aB)] : [median(R), median(G), median(B)];
     cell.push({ col, ink: solid ? 0 : ink / Math.max(1, n) });
   }
+  return chartFrom(cell, nc, nr, xs, ys);
+}
+
+// the squares' colours and ink → a chart: two colours, the edge numbers left
+// out, thick lines as sections and repeat. xs / ys: the lines ({ th })
+function chartFrom(cell, nc, nr, xs, ys) {
   // two colours: 2-means on the squares' colours
   const pts = cell.map(c => c.col);
   const L = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -400,6 +406,191 @@ export function readChart(img) {
   const marks = new Uint8Array(w * h);
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) marks[r * w + c] = cell[(bot - r) * nc + lef + c].ink > 0.04 ? 1 : 0;
   return { want, w, h, cols: [hex(cen[bg]), hex(cen[1 - bg])], sections, cuts, marks, grid: { nc, nr, lef, rig, top, bot } };
+}
+
+// ---------------------------------------------------------------------------
+// A chart in a camera photo. The lines are never quite level or parallel (the
+// phone is turned a little, the page is further away at the top), so each line
+// is found on its own, straight but at its own slant, and every square is read
+// between its four corners. Light that falls off across the page is evened out.
+// img: { data, width, height }. Returns what readChart returns, or null.
+export function readChartPhoto(img) {
+  const { data, width: W0, height: H0 } = img;
+  if (W0 < 120 || H0 < 120) return null;
+  // work at most 900 px across
+  const f = Math.min(1, 900 / Math.max(W0, H0)), w = Math.round(W0 * f), h = Math.round(H0 * f);
+  const L = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sx = Math.min(W0 - 1, Math.round((x + 0.5) / f - 0.5)), sy = Math.min(H0 - 1, Math.round((y + 0.5) / f - 0.5));
+    const i = (sy * W0 + sx) * 4;
+    L[y * w + x] = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
+  }
+  // a little softer first, so the grain of a camera photo is not taken for lines
+  const Ls = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    let t = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) t += L[(y + dy) * w + x + dx];
+    Ls[y * w + x] = t / 9;
+  }
+  // a dark line is darker than the paper on both sides of it (a blurred
+  // photo has wider, softer lines, so look a little further out too)
+  const vert = dir => {
+    const out = new Float32Array(w * h);
+    for (const k of [2, 3, 4, 5]) for (let y = k; y < h - k; y++) for (let x = k; x < w - k; x++) {
+      const i = y * w + x, a = dir ? Ls[i - k] : Ls[i - k * w], b = dir ? Ls[i + k] : Ls[i + k * w];
+      const side = Math.min(a, b), v = (side - Ls[i]) / Math.max(0.12, Math.max(a, b));
+      if (v > out[i]) out[i] = v;
+    }
+    return out;
+  };
+  const DV = vert(true), DH = vert(false);
+  // lines: x = x0 + t·(y − h/2) (or the same turned for rows), |t| ≤ 0.25
+  const NT = 101, T = i => (i - 50) * 0.005;
+  function hough(D, along, across, isV) {
+    const acc = new Float32Array(NT * across), mid = along / 2;
+    for (let q = 0; q < along; q++) for (let p = 0; p < across; p++) {
+      const v = isV ? D[q * w + p] : D[p * w + q];
+      if (v < 0.07) continue;
+      for (let ti = 0; ti < NT; ti++) {
+        const x0 = Math.round(p - T(ti) * (q - mid));
+        if (x0 >= 0 && x0 < across) acc[ti * across + x0] += v;
+      }
+    }
+    // the strongest places, each the best in its neighbourhood
+    let max = 0; for (const v of acc) max = Math.max(max, v);
+    if (!max) return null;
+    const peaks = [];
+    for (let ti = 0; ti < NT; ti++) for (let x0 = 1; x0 < across - 1; x0++) {
+      const v = acc[ti * across + x0];
+      if (v < max * 0.04) continue;
+      let best = true;
+      for (let dt = -3; dt <= 3 && best; dt++) for (let dx = -2; dx <= 2; dx++) {
+        const t2 = ti + dt, x2 = x0 + dx;
+        if (!(dt || dx) || t2 < 0 || t2 >= NT || x2 < 0 || x2 >= across) continue;
+        // a flat top counts once: a tie goes to the first of the two
+        const o = acc[t2 * across + x2], before = dt < 0 || (dt === 0 && dx < 0);
+        if (o > v || (before && o === v)) { best = false; break; }
+      }
+      if (best) peaks.push({ x0, ti, v });
+    }
+    // thick lines and the chart's edge are far stronger than the thin ones, so
+    // the cut is set from a typical line, not the strongest
+    const vs = peaks.map(P => P.v).sort((a, b) => b - a);
+    const typical = vs[Math.min(vs.length - 1, 12)] || 0;
+    for (let i = peaks.length - 1; i >= 0; i--) if (peaks[i].v < typical * 0.45) peaks.splice(i, 1);
+    if (peaks.length < 6) return null;
+    // the lines of one grid lean together: their slant changes evenly across
+    // the page (t = a + b·x0). Find that, and keep the lines that agree.
+    let fit = null;
+    const strong = peaks.slice().sort((a, b) => b.v - a.v).slice(0, 60);
+    for (let i = 0; i < strong.length; i++) for (let j = i + 1; j < strong.length; j++) {
+      const A = strong[i], B = strong[j];
+      if (Math.abs(A.x0 - B.x0) < across * 0.15) continue;
+      const bb = (B.ti - A.ti) / (B.x0 - A.x0), aa = A.ti - bb * A.x0;
+      let sc = 0; for (const P of peaks) if (Math.abs(aa + bb * P.x0 - P.ti) <= 2.5) sc += P.v;
+      if (!fit || sc > fit.sc) fit = { aa, bb, sc };
+    }
+    if (!fit) return null;
+    const ok = peaks.filter(P => Math.abs(fit.aa + fit.bb * P.x0 - P.ti) <= 2.5).sort((a, b) => a.x0 - b.x0);
+    // one line per place: the stronger of two that are very close
+    const lines = [];
+    for (const P of ok) {
+      const last = lines[lines.length - 1];
+      if (last && P.x0 - last.c < 3) { if (P.v > last.str) { last.c = P.x0; last.str = P.v; last.ti = P.ti; } continue; }
+      lines.push({ c: P.x0, str: P.v, ti: P.ti });
+    }
+    // thickness: how wide the line is in the accumulator at half its height
+    for (const l of lines) {
+      let th = 1; const row = l.ti * across, half = acc[row + l.c] * 0.5;
+      for (let x = l.c + 1; x < across && acc[row + x] >= half; x++) th++;
+      for (let x = l.c - 1; x >= 0 && acc[row + x] >= half; x--) th++;
+      l.th = th;
+    }
+    if (readChartPhoto.debug) (readChartPhoto.debug[isV ? 'v' : 'h'] = { peaks: peaks.length, ok: ok.length, lines: lines.map(l => [l.c, l.ti, l.th, Math.round(l.str)]), fit });
+    // lines too close together for the grid's spacing: keep the one that falls
+    // where the grid says a line should be (row numbers and X marks beside a
+    // line make short false ones, sometimes stronger than the real line)
+    let kept = lines;
+    for (let pass = 0; pass < 2 && kept.length > 6; pass++) {
+      const gaps = []; for (let i = 1; i < kept.length; i++) gaps.push(kept[i].c - kept[i - 1].c);
+      const sp = gaps.filter(g => g > 4).sort((a, b) => a - b)[gaps.length >> 1] || gaps[0];
+      const groups = [];
+      for (const l of kept) {
+        const g = groups[groups.length - 1];
+        if (g && l.c - g[0].c < sp * 0.6) g.push(l); else groups.push([l]);
+      }
+      const pick = g => g.reduce((a, b) => b.str > a.str ? b : a);
+      const rep = groups.map(g => g.length === 1 ? g[0] : null);
+      for (let i = 0; i < groups.length; i++) {
+        if (rep[i]) continue;
+        const left = i > 0 ? (rep[i - 1] || pick(groups[i - 1])) : null;
+        const right = i < groups.length - 1 ? (rep[i + 1] || pick(groups[i + 1])) : null;
+        const want = left && left.c + sp * 1.4 > groups[i][0].c ? left.c + sp : right ? right.c - sp : null;
+        rep[i] = want == null ? pick(groups[i])
+          : groups[i].reduce((a, b) => Math.abs(b.c - want) < Math.abs(a.c - want) - 1 || (Math.abs(Math.abs(b.c - want) - Math.abs(a.c - want)) <= 1 && b.str > a.str) ? b : a);
+      }
+      kept = rep;
+    }
+    const reg = regular(kept);
+    if (!reg) return null;
+    const tOf = x0 => T(fit.aa + fit.bb * x0);
+    return reg.L.map(l => ({ c: l.c, t: tOf(l.c), th: l.th || 1 }));
+  }
+  const xs = hough(DV, h, w, true), ys = hough(DH, w, h, false);
+  if (!xs || !ys) return null;
+  const sV = (xs[xs.length - 1].c - xs[0].c) / (xs.length - 1), sH = (ys[ys.length - 1].c - ys[0].c) / (ys.length - 1);
+  // a chart's squares are close to square, even in a slanted photo
+  if (sV / sH < 0.66 || sV / sH > 1.5 || sV < 6 || sH < 6) return null;
+  // a chart is a real part of the picture, not a few lines in the grain
+  if (xs[xs.length - 1].c - xs[0].c < w * 0.25 || ys[ys.length - 1].c - ys[0].c < h * 0.25) return null;
+  // where column line i meets row line j (in the small picture)
+  const cx = w / 2, cy = h / 2;
+  const meet = (V, Hl) => {
+    const x = (V.c + V.t * (Hl.c - cy - Hl.t * cx)) / (1 - V.t * Hl.t);
+    return [x, Hl.c + Hl.t * (x - cx)];
+  };
+  const nc = xs.length - 1, nr = ys.length - 1;
+  const P = ys.map(Hl => xs.map(V => meet(V, Hl)));
+  // the paper's own white, so a dim photo reads like a bright one
+  const lums = []; for (let i = 0; i < L.length; i += 7) lums.push(L[i]);
+  lums.sort((a, b) => a - b);
+  const white = Math.max(0.25, lums[Math.floor(lums.length * 0.92)]);
+  const cell = [];
+  for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
+    const p00 = P[r][c], p10 = P[r][c + 1], p01 = P[r + 1][c], p11 = P[r + 1][c + 1];
+    const R = [], G = [], B = [], aR = [], aG = [], aB = [], px = []; let ink = 0, n = 0;
+    for (let iy = 0; iy < 7; iy++) for (let ix = 0; ix < 7; ix++) {
+      const u = 0.2 + ix * 0.1, v = 0.2 + iy * 0.1;
+      const x = ((1 - u) * (1 - v) * p00[0] + u * (1 - v) * p10[0] + (1 - u) * v * p01[0] + u * v * p11[0]) / f;
+      const y = ((1 - u) * (1 - v) * p00[1] + u * (1 - v) * p10[1] + (1 - u) * v * p01[1] + u * v * p11[1]) / f;
+      const X = clamp(Math.round(x), 0, W0 - 1), Y = clamp(Math.round(y), 0, H0 - 1), i = (Y * W0 + X) * 4;
+      const q = [data[i], data[i + 1], data[i + 2]].map(c => Math.min(255, c / white));
+      px.push([q, (0.2126 * q[0] + 0.7152 * q[1] + 0.0722 * q[2]) / 255]);
+    }
+    // ink (an X, a number) is much darker than the square it is printed on;
+    // in a soft photo it is grey rather than black, so it is judged against
+    // the square's own colour
+    const ls = px.map(p => p[1]).sort((a, b) => a - b), top = ls[Math.floor(ls.length * 0.8)];
+    for (const [q, lum] of px) {
+      n++; aR.push(q[0]); aG.push(q[1]); aB.push(q[2]);
+      if (lum < 0.3 || lum < top * 0.62) { ink++; continue; }
+      R.push(q[0]); G.push(q[1]); B.push(q[2]);
+    }
+    const solid = R.length < n * 0.3;
+    const col = solid ? [median(aR), median(aG), median(aB)] : [median(R), median(G), median(B)];
+    cell.push({ col, ink: solid ? 0 : ink / Math.max(1, n) });
+  }
+  const out = chartFrom(cell, nc, nr, xs, ys);
+  if (out && (out.w < 6 || out.h < 6)) return null;
+  if (out) out.corners = { P, f };   // for drawing the found grid over the camera
+  return out;
+}
+
+// a picture of a chart: a clean one (a screenshot, a scan) first, then as a photo
+export function readAnyChart(img) {
+  let ch = null;
+  try { ch = readChart(img); } catch { ch = null; }
+  if (ch) return ch;
+  try { return readChartPhoto(img); } catch { return null; }
 }
 
 // the repeat of a chart: the longest run of columns that repeats with a

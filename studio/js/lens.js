@@ -3,7 +3,7 @@
 // yarns. Press the shutter: the moment becomes a seed. Circle the thing with a
 // finger to cut it out, try styles and layouts, keep it in the sketchbook, and
 // send the sketchbook to the computer as a seed pack.
-import * as S from './seed.js';
+import * as S from './seed.js?v=3';
 import { build } from './photo.js';
 import * as M from './model.js';
 import { loadImage } from './image.js';
@@ -90,14 +90,31 @@ export function initLens({ getP, toast, make }) {
     prevD: null, bg: null, fg: null, res: null,
     seed: null,           // { id, t, name, photo, lasso } while a seed is open
     drawing: null, stream: null, raf: 0, last: 0,
+    mode: localStorage.getItem('lykkja.lens.mode') || 'things', seen: [], scanT: 0, torch: false,
   };
   const gauge = () => getP()?.gauge || { st: 20, rows: 20 };
   const mine = () => { const p = getP(); return [p?.yarns?.[0]?.hex || '#f4efe6', p?.yarns?.[1]?.hex || '#1aa6b7']; };
 
   // chips
   // Bauhaus is left out of the Lens (an idea kept with it still opens as it was)
-  $('#lnStyles').innerHTML = S.STYLES.filter(s => s.id !== 'bauhaus').map(s => `<button data-v="${s.id}" title="${s.note}"><span>${s.name}</span></button>`).join('');
-  $('#lnLayouts').innerHTML = S.LAYOUTS.map(s => `<button data-v="${s.id}"><span>${s.name}</span></button>`).join('');
+  $('#lnStyles').innerHTML = S.STYLES.filter(s => s.id !== 'bauhaus').map(s => `<button data-v="${s.id}" title="${s.note}"><canvas class="ln-mini"></canvas><span>${s.name}</span></button>`).join('');
+  $('#lnLayouts').innerHTML = S.LAYOUTS.map(s => `<button data-v="${s.id}"><canvas class="ln-mini"></canvas><span>${s.name}</span></button>`).join('');
+  // each choice shows this picture made that way, so she can see before she taps
+  let miniT = 0;
+  function minis(force) {
+    if (!T.mask || (!force && performance.now() - miniT < 700)) return;
+    miniT = performance.now();
+    const { mask, gw, gh } = T.mask, c = cols();
+    const one = (cv, d) => {
+      cv.width = d.w; cv.height = d.h;
+      const g = cv.getContext('2d'), im = g.createImageData(d.w, d.h);
+      const rgb = c.map(h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
+      for (let i = 0; i < d.w * d.h; i++) { const k = rgb[d.want[i] ? 1 : 0]; im.data.set([k[0], k[1], k[2], 255], i * 4); }
+      g.putImageData(im, 0, 0);
+    };
+    $$('#lnStyles button').forEach(b => one(b.querySelector('canvas'), S.design(mask, gw, gh, { styleId: b.dataset.v, layout: T.layout })));
+    $$('#lnLayouts button').forEach(b => one(b.querySelector('canvas'), S.design(mask, gw, gh, { styleId: T.styleId, layout: b.dataset.v })));
+  }
   function chips() {
     $$('#lnStyles button').forEach(b => b.classList.toggle('on', b.dataset.v === T.styleId));
     $$('#lnLayouts button').forEach(b => b.classList.toggle('on', b.dataset.v === T.layout));
@@ -112,6 +129,7 @@ export function initLens({ getP, toast, make }) {
   // a word the first time she sees each part of the Lens
   const COACH = {
     live: 'Point at one thing on a plain background: a leaf, a key, a cup. The picture shows it as crochet. Press the round button to keep it.',
+    charts: 'Lay the chart flat in good light and fit all of it inside the frame. When the squares are found, the Lens takes the picture by itself.',
     seed: 'Try the looks and layouts underneath. Circle it picks out just one thing. Keep saves the idea in your sketchbook; Make the pattern opens it as a chart.',
   };
   function coach(v) {
@@ -158,6 +176,7 @@ export function initLens({ getP, toast, make }) {
     T.res = { d, cr, empty: !sub.mask.some(v => v) };
     T.mask = { mask: sub.mask, gw, gh };
     paint();
+    minis(!steady);
   }
   function cols() {
     const c = T.colours === 'photo' && T.bg ? S.pickColours(T.bg, T.fg) : mine();
@@ -197,15 +216,19 @@ export function initLens({ getP, toast, make }) {
     $('#lnNoCam').hidden = true;
     if (!navigator.mediaDevices?.getUserMedia) { $('#lnNoCam').hidden = false; return; }
     try {
-      T.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+      // sharper frames for reading charts; things are made small anyway
+      T.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
       if (T.view !== 'live' || !dlg.open) { camOff(); return; }
       video.srcObject = T.stream; await video.play().catch(() => {});
       T.prevD = null; T.bg = T.fg = null;
+      const track = T.stream.getVideoTracks()[0], caps = track.getCapabilities?.() || {};
+      if (caps.focusMode?.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+      $('#lnTorch').hidden = !caps.torch; T.torch = false; $('#lnTorch').classList.remove('on');
       loop();
     } catch { T.stream = null; $('#lnNoCam').hidden = false; }
   }
   function camOff() {
-    cancelAnimationFrame(T.raf); T.raf = 0;
+    cancelAnimationFrame(T.raf); T.raf = 0; clearTimeout(T.scanT); T.scanT = 0;
     if (T.stream) T.stream.getTracks().forEach(t => t.stop());
     T.stream = null; video.srcObject = null;
   }
@@ -213,8 +236,131 @@ export function initLens({ getP, toast, make }) {
     T.raf = requestAnimationFrame(loop);
     if (now - T.last < 70 || video.readyState < 2 || !video.videoWidth) return;
     T.last = now;
+    if (T.mode === 'charts') { if (!T.scanT) T.scanT = setTimeout(scan, 0); return; }
     compute(video, video.videoWidth, video.videoHeight, null, true);
   }
+
+  // ----- charts: the camera itself, a frame to fill, and the grid it finds
+  const guide = $('#lnGuide'), crop = document.createElement('canvas');
+  // where the video is on the stage: all of what the camera sees, so a wide
+  // chart can be read without going far away
+  function videoBox() {
+    const sw = stage.clientWidth, sh = stage.clientHeight, vw = video.videoWidth || 3, vh = video.videoHeight || 4;
+    const k = Math.min(sw / vw, sh / vh);
+    return { k, ox: (sw - vw * k) / 2, oy: (sh - vh * k) / 2, sw, sh, vw: vw * k, vh: vh * k };
+  }
+  // the frame she fills: the camera's picture, a little in from its edges
+  function frameRect() {
+    const B = videoBox(), m = Math.round(Math.min(B.vw, B.vh) * 0.04);
+    return { x: B.ox + m, y: B.oy + m, w: B.vw - 2 * m, h: B.vh - 2 * m };
+  }
+  function drawGuide(found) {
+    const dpr = devicePixelRatio || 1, sw = stage.clientWidth, sh = stage.clientHeight;
+    if (guide.width !== Math.round(sw * dpr)) { guide.width = Math.round(sw * dpr); guide.height = Math.round(sh * dpr); }
+    const g = guide.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, sw, sh);
+    const R = frameRect(), c = 22;
+    // the grid it found, over the chart
+    if (found) {
+      g.strokeStyle = 'rgba(55,198,192,.9)'; g.lineWidth = 1.5;
+      const P = found.pts;
+      for (const row of P) { g.beginPath(); row.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); }
+      for (let i = 0; i < P[0].length; i++) { g.beginPath(); P.forEach((row, j) => j ? g.lineTo(row[i][0], row[i][1]) : g.moveTo(row[i][0], row[i][1])); g.stroke(); }
+    }
+    // corner marks
+    g.strokeStyle = found ? '#37c6c0' : 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.lineCap = 'round';
+    g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 6;
+    for (const [x, y, dx, dy] of [[R.x, R.y, 1, 1], [R.x + R.w, R.y, -1, 1], [R.x, R.y + R.h, 1, -1], [R.x + R.w, R.y + R.h, -1, -1]]) {
+      g.beginPath(); g.moveTo(x + dx * c, y); g.lineTo(x, y); g.lineTo(x, y + dy * c); g.stroke();
+    }
+    g.shadowBlur = 0;
+  }
+  // read what is inside the frame; the same grid three times in a row is a
+  // steady picture, and it is taken by itself
+  function grabFrame(maxW) {
+    const B = videoBox(), R = frameRect();
+    const vx = (R.x - B.ox) / B.k, vy = (R.y - B.oy) / B.k, vw = R.w / B.k, vh = R.h / B.k;
+    const x0 = Math.max(0, vx), y0 = Math.max(0, vy), x1 = Math.min(video.videoWidth, vx + vw), y1 = Math.min(video.videoHeight, vy + vh);
+    const s = Math.min(1, maxW / Math.max(x1 - x0, y1 - y0));
+    crop.width = Math.round((x1 - x0) * s); crop.height = Math.round((y1 - y0) * s);
+    const g = crop.getContext('2d', { willReadFrequently: true });
+    g.drawImage(video, x0, y0, x1 - x0, y1 - y0, 0, 0, crop.width, crop.height);
+    return { g, x0, y0, s, B };
+  }
+  function scan() {
+    T.scanT = 0;
+    if (T.mode !== 'charts' || T.view !== 'live' || !T.stream || video.readyState < 2) return;
+    const t0 = performance.now();
+    const fr = grabFrame(1000);
+    let ch = null;
+    try { ch = S.readAnyChart(fr.g.getImageData(0, 0, crop.width, crop.height)); } catch { ch = null; }
+    let found = null, cut = false, far = false;
+    if (ch && ch.corners) {
+      // does the grid run off the frame? (then it is only part of the chart)
+      const { P, f } = ch.corners, all = P.flat(), cw = crop.width * f, chh = crop.height * f;
+      const sx = (P[0][P[0].length - 1][0] - P[0][0][0]) / (P[0].length - 1), sy = (P[P.length - 1][0][1] - P[0][0][1]) / (P.length - 1);
+      const minX = Math.min(...all.map(q => q[0])), maxX = Math.max(...all.map(q => q[0]));
+      const minY = Math.min(...all.map(q => q[1])), maxY = Math.max(...all.map(q => q[1]));
+      cut = minX < sx * 0.4 || maxX > cw - sx * 0.4 || minY < sy * 0.4 || maxY > chh - sy * 0.4;
+      // small in the frame: read better from closer
+      far = (maxX - minX) < cw * 0.5 && (maxY - minY) < chh * 0.5;
+    }
+    if (ch && ch.corners) {
+      // the grid's corners, from the small picture back onto the stage
+      const { P, f } = ch.corners, B = fr.B;
+      found = { pts: P.map(row => row.map(([x, y]) => [(x / f / fr.s + fr.x0) * B.k + B.ox, (y / f / fr.s + fr.y0) * B.k + B.oy])) };
+    }
+    drawGuide(found);
+    const key = ch && !cut && !far ? `${ch.w}x${ch.h}` : '';
+    T.seen.push(key); if (T.seen.length > 3) T.seen.shift();
+    const steady = key && T.seen.length === 3 && T.seen.every(k => k === key);
+    $('#lnFound').textContent = !ch ? 'Fit the whole chart inside the frame, flat and in good light'
+      : cut ? 'Move back a little: the chart goes past the frame'
+      : far ? 'Come a little closer, so the chart fills more of the frame'
+      : steady ? 'Got it' : `Found ${ch.w} × ${ch.h} squares. Hold still…`;
+    $('#lnFound').classList.toggle('ok', !!ch && !cut && !far);
+    if (steady) { takeChart(ch); return; }
+    // read again soon (more slowly on a slow phone)
+    T.scanT = setTimeout(scan, Math.max(120, (performance.now() - t0) * 1.5));
+  }
+  function chartSeed(ch, cv) {
+    const k2 = Math.min(1, 900 / Math.max(cv.width, cv.height));
+    still.width = Math.round(cv.width * k2); still.height = Math.round(cv.height * k2);
+    still.getContext('2d').drawImage(cv, 0, 0, still.width, still.height);
+    return { w: ch.w, h: ch.h, bits: S.toBits(ch.want), cols: ch.cols, sections: ch.sections, repeat: S.findRepeat(ch.want, ch.w, ch.h, ch.cuts) };
+  }
+  // the picture itself: the sharpest frame there is, read once more at full size
+  function takeChart(last) {
+    clearTimeout(T.scanT); T.scanT = 0; T.seen = [];
+    const fr = grabFrame(1800);
+    let ch = null;
+    try { ch = S.readAnyChart(fr.g.getImageData(0, 0, crop.width, crop.height)); } catch { ch = null; }
+    if (!ch && last) { ch = last; }
+    if (!ch) {
+      toast('No chart found yet. Come a little closer, and hold the phone flat over it', 2600);
+      T.scanT = setTimeout(scan, 600); return;
+    }
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(25);
+    stage.classList.add('flash'); setTimeout(() => stage.classList.remove('flash'), 220);
+    const chart = chartSeed(ch, crop);
+    T.colours = 'photo';
+    openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false, chart });
+  }
+  function setMode(m) {
+    T.mode = m; dlg.dataset.mode = m; localStorage.setItem('lykkja.lens.mode', m);
+    $$('#lnMode button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+    T.seen = []; clearTimeout(T.scanT); T.scanT = 0;
+    $('#lnFound').textContent = ''; drawGuide(null);
+    if (m === 'things') { T.prevD = null; liveAsp(); }
+    if (T.view === 'live') coach(m === 'charts' ? 'charts' : 'live');
+  }
+  $$('#lnMode button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+  $('#lnTorch').onclick = () => {
+    const track = T.stream?.getVideoTracks()[0]; if (!track) return;
+    T.torch = !T.torch;
+    track.applyConstraints({ advanced: [{ torch: T.torch }] }).catch(() => {});
+    $('#lnTorch').classList.toggle('on', T.torch);
+  };
   document.addEventListener('visibilitychange', () => { if (document.hidden) camOff(); else if (dlg.open && T.view === 'live') camOn(); });
 
   // ----- views
@@ -227,7 +373,8 @@ export function initLens({ getP, toast, make }) {
     if (v === 'live') { T.seed = null; T.res = null; fab.width = 0; liveAsp(); camOn(); }
     else camOff();
     if (v === 'book') renderBook();
-    chips(); countBook(); coach(v);
+    chips(); countBook(); coach(v === 'live' && T.mode === 'charts' ? 'charts' : v);
+    if (v === 'live') { dlg.dataset.mode = T.mode; $$('#lnMode button').forEach(b => b.classList.toggle('on', b.dataset.m === T.mode)); T.seen = []; drawGuide(null); $('#lnFound').textContent = ''; }
   }
   $('#lnClose').onclick = () => dlg.close();
   dlg.addEventListener('close', () => { camOff(); });
@@ -253,7 +400,7 @@ export function initLens({ getP, toast, make }) {
     const g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(src, 0, 0, w, h);
     let ch = null;
-    try { ch = S.readChart(g.getImageData(0, 0, w, h)); } catch { ch = null; }
+    try { ch = S.readAnyChart(g.getImageData(0, 0, w, h)); } catch { ch = null; }
     if (!ch) return null;
     const k2 = Math.min(1, 900 / Math.max(w, h));
     still.width = Math.round(w * k2); still.height = Math.round(h * k2);
@@ -281,9 +428,9 @@ export function initLens({ getP, toast, make }) {
   function seedRun() {
     if (!T.seed) return;
     dlg.classList.toggle('chart', !!(T.seed.chart && !T.seed.asPicture));
-    if (T.seed.chart && !T.seed.asPicture) { chartRun(); return; }
     $('#lnRetake').textContent = T.seed.saved ? 'Back' : 'Retake';
     $('#lnKeep').textContent = T.seed.saved ? 'Save changes' : 'Keep';
+    if (T.seed.chart && !T.seed.asPicture) { chartRun(); return; }
     const L = T.seed.lasso, STILL_W = still.width, STILL_H = still.height;
     ASP = still.width / still.height;
     if (!L) compute(still, STILL_W, STILL_H, null, false);
@@ -317,6 +464,7 @@ export function initLens({ getP, toast, make }) {
   }
   $('#lnShutter').onclick = () => {
     if (!T.stream || video.readyState < 2) { $('#lnFile').click(); return; }
+    if (T.mode === 'charts') { takeChart(null); return; }
     const chart = tryChart(video, video.videoWidth, video.videoHeight);
     if (!chart) stillFrom(video, video.videoWidth, video.videoHeight);
     stage.classList.add('flash'); setTimeout(() => stage.classList.remove('flash'), 220);
@@ -329,6 +477,8 @@ export function initLens({ getP, toast, make }) {
     if (!f) return;
     let img; try { img = await loadImage(f); } catch { toast('That photo could not be opened'); return; }
     const chart = tryChart(img, img.width, img.height);
+    if (chart) T.colours = 'photo';
+    else if (T.mode === 'charts') toast('No chart found in that photo, so it is shown as a picture', 2600);
     if (!chart) stillFrom(img, img.width, img.height);
     openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false, chart });
   });
