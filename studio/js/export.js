@@ -288,3 +288,24 @@ export function printPattern(p, o) {
     setTimeout(() => fr.remove(), 60000);
   }, 400);
 }
+
+// Share the recipe from the phone (or the computer's share menu): the written
+// rows as text, the chart and the fabric as pictures. Without a share sheet,
+// the text is copied and the chart picture saved.
+export async function shareRecipe(p, { title, fabricURL } = {}) {
+  const name = title || p.name;
+  const rows = writtenRows(p).map(w => w.text + (w.note ? '\n' + w.note : '')).join('\n');
+  const text = `${name}\n\n${summary(p).join('\n')}\n\n${rows}\n`;
+  const { svg, W, H } = chartSVG(p, { colored: true, cell: 22, title: name.toUpperCase() });
+  const files = [new File([await svgToPNG(svg, W, H, 2)], `${safeName(name)}_chart.png`, { type: 'image/png' })];
+  if (fabricURL) { try { files.push(new File([await (await fetch(fabricURL)).blob()], `${safeName(name)}_fabric.png`, { type: 'image/png' })); } catch { /* the chart alone */ } }
+  for (const data of [{ title: name, text, files }, { title: name, files }, { title: name, text }]) {
+    if (!navigator.canShare?.(data)) continue;
+    try { await navigator.share(data); return 'shared'; }
+    catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
+  }
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch { /* no clipboard */ }
+  download(files[0].name, files[0]);
+  return copied ? 'copied' : 'saved';
+}

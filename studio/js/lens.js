@@ -3,16 +3,18 @@
 // yarns. Press the shutter: the moment becomes a seed. Circle the thing with a
 // finger to cut it out, try styles and layouts, keep it in the sketchbook, and
 // send the sketchbook to the computer as a seed pack.
-import * as S from './seed.js?v=3';
+import * as S from './seed.js?v=5';
 import { build } from './photo.js';
 import * as M from './model.js';
 import { loadImage } from './image.js';
+import { initLink } from './link.js?v=2';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 // the fabric fills the stage, so the picture is cut to the stage's shape
 let ASP = 4 / 5;
 const STILL_W = 480;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------------- the sketchbook, kept in this browser ----------------
@@ -129,6 +131,7 @@ export function initLens({ getP, toast, make }) {
   // a word the first time she sees each part of the Lens
   const COACH = {
     live: 'Point at one thing on a plain background: a leaf, a key, a cup. The picture shows it as crochet. Press the round button to keep it.',
+    crochet: 'For a piece you have made: lay it flat on a plain table with the rows level, and press the round button. Then check the stitches it found and read the pattern.',
     charts: 'Lay the chart flat in good light and fit all of it inside the frame. When the squares are found, the Lens takes the picture by itself.',
     book: `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} an idea to change it. The ⋯ button on each one makes the pattern straight away, renames it or deletes it.`,
     seed: 'Try the looks and layouts underneath. Circle it picks out just one thing. Keep saves the idea in your sketchbook; Make the pattern opens it as a chart.',
@@ -238,6 +241,7 @@ export function initLens({ getP, toast, make }) {
     if (now - T.last < 70 || video.readyState < 2 || !video.videoWidth) return;
     T.last = now;
     if (T.mode === 'charts') { if (!T.scanT) T.scanT = setTimeout(scan, 0); return; }
+    if (T.mode === 'crochet') { if (!T.scanT) T.scanT = setTimeout(trace, 0); return; }
     compute(video, video.videoWidth, video.videoHeight, null, true);
   }
 
@@ -317,13 +321,146 @@ export function initLens({ getP, toast, make }) {
     const steady = key && T.seen.length === 3 && T.seen.every(k => k === key);
     $('#lnFound').textContent = !ch ? 'Fit the whole chart inside the frame, flat and in good light'
       : cut ? 'Move back a little: the chart goes past the frame'
-      : far ? 'Come a little closer, so the chart fills more of the frame'
+      : far ? 'Come closer, or press the round button to read it from here'
       : steady ? 'Got it' : `Found ${ch.w} × ${ch.h} squares. Hold still…`;
     $('#lnFound').classList.toggle('ok', !!ch && !cut && !far);
     if (steady) { takeChart(ch); return; }
     // read again soon (more slowly on a slow phone)
     T.scanT = setTimeout(scan, Math.max(120, (performance.now() - t0) * 1.5));
   }
+  // ----- crochet: a photo of her own work, read stitch by stitch
+  // the live view traces the piece's outline, so she can see it is found
+  function trace() {
+    T.scanT = 0;
+    if (T.mode !== 'crochet' || T.view !== 'live' || !T.stream || video.readyState < 2) return;
+    const t0 = performance.now(), fr = grabFrame(360);
+    let pc = null; try { pc = S.findPiece(fr.g.getImageData(0, 0, crop.width, crop.height)); } catch { pc = null; }
+    drawGuide(null);
+    const B = fr.B, g = guide.getContext('2d');
+    if (pc && pc.found) {
+      const P = pc.quad.map(([x, y]) => [(x / fr.s + fr.x0) * B.k + B.ox, (y / fr.s + fr.y0) * B.k + B.oy]);
+      g.strokeStyle = '#37c6c0'; g.lineWidth = 3; g.lineJoin = 'round';
+      g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke();
+    }
+    $('#lnFound').textContent = pc && pc.found ? 'Found it. Press the round button' : 'Lay your piece flat on a plain table, rows level, all of it in the frame';
+    $('#lnFound').classList.toggle('ok', !!(pc && pc.found));
+    T.scanT = setTimeout(trace, Math.max(250, (performance.now() - t0) * 2));
+  }
+  const fitCv = $('#lnFitCv');
+  // a photo (any canvas or image) to the fitting screen
+  function openFit(src, w0, h0) {
+    const k = Math.min(1, 1800 / Math.max(w0, h0));
+    const cv = document.createElement('canvas'); cv.width = Math.round(w0 * k); cv.height = Math.round(h0 * k);
+    cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+    T.fit = { cv, im: null, quad: null, nc: 0, nr: 0, res: null };
+    setView('fit');
+    requestAnimationFrame(() => { autoFit(); drawFit(); });
+  }
+  function fitImage() {
+    const F = T.fit;
+    if (!F.im) F.im = F.cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, F.cv.width, F.cv.height);
+    return F.im;
+  }
+  function autoFit() {
+    const F = T.fit, g = gauge();
+    let r = null; try { r = S.readFabric(fitImage(), { rowRatio: g.st / g.rows }); } catch { r = null; }
+    if (r) { F.quad = r.quad; F.nc = r.nc; F.nr = r.nr; F.res = r; }
+    else {
+      const W = F.cv.width, H = F.cv.height;
+      F.quad = [[W * 0.12, H * 0.12], [W * 0.88, H * 0.12], [W * 0.88, H * 0.88], [W * 0.12, H * 0.88]];
+      F.nc = 20; F.nr = 20; refit();
+      toast('Drag the four corners to the corners of your piece', 2600);
+    }
+    fitInfo();
+  }
+  function refit() {
+    const F = T.fit;
+    let r = null; try { r = S.readFabric(fitImage(), { quad: F.quad, nc: F.nc, nr: F.nr }); } catch { r = null; }
+    F.res = r; fitInfo();
+  }
+  function fitInfo() {
+    const F = T.fit, r = F.res;
+    $('#lnNc').textContent = F.nc; $('#lnNr').textContent = F.nr;
+    $('#lnInfo').textContent = !r ? 'Only one colour found here: is it a mosaic piece?'
+      : `${r.w} st × ${r.h} rows` + (r.edges[0] + r.edges[1] ? ` · edge stitch${r.edges[0] + r.edges[1] > 1 ? 'es' : ''} left out` : '');
+    $('#lnFitUse').disabled = !r;
+  }
+  // the photo on the stage, cut to fit
+  function fitBox() {
+    const F = T.fit, sw = stage.clientWidth, sh = stage.clientHeight, k = Math.min(sw / F.cv.width, sh / F.cv.height);
+    return { k, ox: (sw - F.cv.width * k) / 2, oy: (sh - F.cv.height * k) / 2, sw, sh };
+  }
+  function drawFit(dragging) {
+    const F = T.fit; if (!F) return;
+    const dpr = devicePixelRatio || 1, Bx = fitBox();
+    if (fitCv.width !== Math.round(Bx.sw * dpr) || fitCv.height !== Math.round(Bx.sh * dpr)) { fitCv.width = Math.round(Bx.sw * dpr); fitCv.height = Math.round(Bx.sh * dpr); }
+    const g = fitCv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Bx.sw, Bx.sh);
+    g.drawImage(F.cv, Bx.ox, Bx.oy, F.cv.width * Bx.k, F.cv.height * Bx.k);
+    const to = ([x, y]) => [Bx.ox + x * Bx.k, Bx.oy + y * Bx.k];
+    const H = S.homography(F.quad), at = (u, v) => to(H(u, v));
+    // the grid
+    g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.75)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 2;
+    const line = (f) => { g.beginPath(); for (let t = 0; t <= 1.0001; t += 0.05) { const [x, y] = f(t); t ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); };
+    for (let c = 0; c <= F.nc; c++) line(t => at(c / F.nc, t));
+    for (let r = 0; r <= F.nr; r++) line(t => at(t, r / F.nr));
+    g.shadowBlur = 0;
+    // a dot on each stitch, in the colour it was read as (not while dragging)
+    const R = F.res;
+    if (R && !dragging) {
+      const [lef] = R.edges, dot = Math.max(1.5, Math.min(6, Math.hypot(...[0, 1].map(i => at(1 / F.nc, 0)[i] - at(0, 0)[i])) * 0.22));
+      for (let r = 0; r < F.nr; r++) for (let c = 0; c < R.w; c++) {
+        const v = R.want[(F.nr - 1 - r) * R.w + c], [x, y] = at((c + lef + 0.5) / F.nc, (r + 0.5) / F.nr);
+        g.fillStyle = R.cols[v]; g.strokeStyle = v ? '#fff' : '#111'; g.lineWidth = 1;
+        g.beginPath(); g.arc(x, y, dot, 0, 7); g.fill(); g.stroke();
+      }
+    }
+    // the corner handles
+    for (const q of F.quad) {
+      const [x, y] = to(q);
+      g.fillStyle = 'rgba(55,198,192,.25)'; g.strokeStyle = '#37c6c0'; g.lineWidth = 3;
+      g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill(); g.stroke();
+    }
+  }
+  // dragging a corner (with the finger a little away from it, so it shows)
+  let fdrag = null;
+  fitCv.addEventListener('pointerdown', e => {
+    const F = T.fit; if (!F) return;
+    const r = fitCv.getBoundingClientRect(), Bx = fitBox(), px = e.clientX - r.left, py = e.clientY - r.top;
+    let best = -1, bd = 44;
+    F.quad.forEach(([x, y], i) => { const d = Math.hypot(Bx.ox + x * Bx.k - px, Bx.oy + y * Bx.k - py); if (d < bd) { bd = d; best = i; } });
+    if (best < 0) return;
+    e.preventDefault(); fitCv.setPointerCapture(e.pointerId);
+    const [qx, qy] = F.quad[best];
+    fdrag = { i: best, dx: Bx.ox + qx * Bx.k - px, dy: Bx.oy + qy * Bx.k - py };
+  });
+  fitCv.addEventListener('pointermove', e => {
+    if (!fdrag) return;
+    const F = T.fit, r = fitCv.getBoundingClientRect(), Bx = fitBox();
+    const x = (e.clientX - r.left + fdrag.dx - Bx.ox) / Bx.k, y = (e.clientY - r.top + fdrag.dy - Bx.oy) / Bx.k;
+    F.quad[fdrag.i] = [clamp(x, 0, F.cv.width), clamp(y, 0, F.cv.height)];
+    drawFit(true);
+  });
+  const fdone = () => { if (!fdrag) return; fdrag = null; refit(); drawFit(); };
+  fitCv.addEventListener('pointerup', fdone); fitCv.addEventListener('pointercancel', fdone);
+  const stepFit = (k, d) => { const F = T.fit; F[k] = Math.max(4, Math.min(200, F[k] + d)); refit(); drawFit(); };
+  $('#lnNcM').onclick = () => stepFit('nc', -1); $('#lnNcP').onclick = () => stepFit('nc', 1);
+  $('#lnNrM').onclick = () => stepFit('nr', -1); $('#lnNrP').onclick = () => stepFit('nr', 1);
+  $('#lnTurn').onclick = () => {
+    const F = T.fit, c = document.createElement('canvas'); c.width = F.cv.height; c.height = F.cv.width;
+    const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(F.cv, 0, 0);
+    T.fit = { cv: c, im: null, quad: null, nc: 0, nr: 0, res: null };
+    autoFit(); drawFit();
+  };
+  $('#lnFitBack').onclick = () => setView('live');
+  $('#lnFitUse').onclick = () => {
+    const F = T.fit, r = F.res; if (!r) return;
+    const chart = { ...chartSeed(r, F.cv), fabric: true };
+    T.colours = 'photo';
+    openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false, chart });
+  };
+  addEventListener('resize', () => { if (dlg.open && T.view === 'fit') drawFit(); });
+
   function chartSeed(ch, cv) {
     const k2 = Math.min(1, 900 / Math.max(cv.width, cv.height));
     still.width = Math.round(cv.width * k2); still.height = Math.round(cv.height * k2);
@@ -333,9 +470,10 @@ export function initLens({ getP, toast, make }) {
   // the picture itself: the sharpest frame there is, read once more at full size
   function takeChart(last) {
     clearTimeout(T.scanT); T.scanT = 0; T.seen = [];
-    const fr = grabFrame(1800);
+    // the whole frame at full detail, searched close up (a small chart far off)
+    const fr = grabFrame(2400);
     let ch = null;
-    try { ch = S.readAnyChart(fr.g.getImageData(0, 0, crop.width, crop.height)); } catch { ch = null; }
+    try { ch = S.readChartSmall(fr.g.getImageData(0, 0, crop.width, crop.height)); } catch { ch = null; }
     if (!ch && last) { ch = last; }
     if (!ch) {
       toast('No chart found yet. Come a little closer, and hold the phone flat over it', 2600);
@@ -353,7 +491,7 @@ export function initLens({ getP, toast, make }) {
     T.seen = []; clearTimeout(T.scanT); T.scanT = 0;
     $('#lnFound').textContent = ''; drawGuide(null);
     if (m === 'things') { T.prevD = null; liveAsp(); }
-    if (T.view === 'live') coach(m === 'charts' ? 'charts' : 'live');
+    if (T.view === 'live') coach(m === 'things' ? 'live' : m);
   }
   $$('#lnMode button').forEach(b => b.onclick = () => setMode(b.dataset.m));
   $('#lnTorch').onclick = () => {
@@ -373,8 +511,8 @@ export function initLens({ getP, toast, make }) {
     const dc0 = $('#lnDraw'); dc0.getContext('2d').clearRect(0, 0, dc0.width, dc0.height);
     if (v === 'live') { T.seed = null; T.res = null; fab.width = 0; liveAsp(); camOn(); }
     else camOff();
-    if (v === 'book') renderBook();
-    chips(); countBook(); coach(v === 'live' && T.mode === 'charts' ? 'charts' : v);
+    if (v === 'book') { renderBook(); link.look(); }
+    chips(); countBook(); coach(v === 'live' && T.mode !== 'things' ? T.mode : v);
     if (v === 'live') { dlg.dataset.mode = T.mode; $$('#lnMode button').forEach(b => b.classList.toggle('on', b.dataset.m === T.mode)); T.seen = []; drawGuide(null); $('#lnFound').textContent = ''; }
   }
   $('#lnClose').onclick = () => dlg.close();
@@ -395,13 +533,16 @@ export function initLens({ getP, toast, make }) {
   }
   // Is the picture a chart? Read it whole (not cut to the stage), at most
   // 1400 px. If it is, the photo kept is the whole picture.
+  // a photo she picks: in Charts it is searched close up for a chart that is
+  // small in the picture; in Things only a chart that fills it counts
   function tryChart(src, w0, h0) {
-    const k = Math.min(1, 1400 / Math.max(w0, h0)), w = Math.round(w0 * k), h = Math.round(h0 * k);
+    const close = T.mode === 'charts';
+    const k = Math.min(1, (close ? 2400 : 1400) / Math.max(w0, h0)), w = Math.round(w0 * k), h = Math.round(h0 * k);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(src, 0, 0, w, h);
     let ch = null;
-    try { ch = S.readAnyChart(g.getImageData(0, 0, w, h)); } catch { ch = null; }
+    try { const im = g.getImageData(0, 0, w, h); ch = close ? S.readChartSmall(im) : S.readAnyChart(im); } catch { ch = null; }
     if (!ch) return null;
     const k2 = Math.min(1, 900 / Math.max(w, h));
     still.width = Math.round(w * k2); still.height = Math.round(h * k2);
@@ -416,7 +557,7 @@ export function initLens({ getP, toast, make }) {
     T.res = { d: { want, w: c.w, h: c.h, rep: c.repeat.count > 1 ? c.repeat.size : 0 }, cr, empty: false, chart: true };
     paint();
     const r = c.repeat;
-    $('#lnInfo').textContent = `Read as a chart · ${c.w} st × ${cr.h} rows` + (r.count > 1 ? ` · ${r.size}-st repeat ×${r.count}` : '');
+    $('#lnInfo').textContent = `${c.fabric ? 'Read from your crochet' : 'Read as a chart'} · ${c.w} st × ${cr.h} rows` + (r.count > 1 ? ` · ${r.size}-st repeat ×${r.count}` : '');
   }
   function openSeed(seed) {
     T.seed = seed;
@@ -466,6 +607,11 @@ export function initLens({ getP, toast, make }) {
   $('#lnShutter').onclick = () => {
     if (!T.stream || video.readyState < 2) { $('#lnFile').click(); return; }
     if (T.mode === 'charts') { takeChart(null); return; }
+    if (T.mode === 'crochet') {
+      if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(20);
+      stage.classList.add('flash'); setTimeout(() => stage.classList.remove('flash'), 220);
+      openFit(video, video.videoWidth, video.videoHeight); return;
+    }
     const chart = tryChart(video, video.videoWidth, video.videoHeight);
     if (!chart) stillFrom(video, video.videoWidth, video.videoHeight);
     stage.classList.add('flash'); setTimeout(() => stage.classList.remove('flash'), 220);
@@ -477,6 +623,7 @@ export function initLens({ getP, toast, make }) {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     let img; try { img = await loadImage(f); } catch { toast('That photo could not be opened'); return; }
+    if (T.mode === 'crochet' && T.view !== 'seed') { openFit(img, img.width, img.height); return; }
     const chart = tryChart(img, img.width, img.height);
     if (chart) T.colours = 'photo';
     else if (T.mode === 'charts') toast('No chart found in that photo, so it is shown as a picture', 2600);
@@ -538,12 +685,13 @@ export function initLens({ getP, toast, make }) {
     const rec = record();
     await seeds.put(rec);
     toast(T.seed.saved ? 'Saved' : 'Kept in your sketchbook', 1400);
+    if (!T.seed.saved) quietSend(rec.id);
     if (T.seed.saved) setView('book'); else setView('live');
   };
   $('#lnMake').onclick = async () => {
     if (!T.res) return;
     const { d, cr } = T.res, name = $('#lnName').value.trim();
-    if (T.seed && !T.seed.saved) await seeds.put(record());   // keep the idea too
+    if (T.seed && !T.seed.saved) { const rec = record(); await seeds.put(rec); quietSend(rec.id); }   // keep the idea too
     let p;
     if (T.res.chart) {
       const c = T.seed.chart, r = c.repeat;
@@ -583,11 +731,13 @@ export function initLens({ getP, toast, make }) {
     const list = bookList = await seeds.all();
     const empty = !list.length;
     $('#lnBookEmpty').hidden = !empty;
-    $('#lnSend').hidden = empty;
-    $('#lnBookHint').textContent = empty
-      ? (touch ? 'Ideas sent from another device can be added with the button below.' : 'Kept ideas on the phone? There, open the Sketchbook and press Send to computer, then choose the file with the button below.')
-      : touch ? 'Your ideas stay on this phone. Send to computer makes one file of them all, to AirDrop or email to yourself.'
-      : 'To bring ideas from the phone: Send to computer there, then Add from a file here.';
+    $('#lnSend').hidden = empty || !touch;
+    $('#lnRecv').hidden = touch;
+    $('#lnOpenPack').hidden = touch;
+    $('#lnBookHint').textContent = touch
+      ? (empty ? '' : link.ready() ? 'Ideas you keep go to your computer by themselves. Send to computer sends any that are still waiting.' : 'Your ideas stay on this phone until you send them to your computer.')
+      : link.ready() ? 'Ideas you keep on the phone arrive here by themselves while the studio is open.'
+      : 'Kept ideas on the phone? Press Get from the phone.';
     closeMenu();
     const grid = $('#lnGrid');
     // days as headings once there are many; with a few, the day sits on the card
@@ -663,7 +813,8 @@ export function initLens({ getP, toast, make }) {
   $('#lnEmptyLens').onclick = () => setView('live');
 
   // seed packs: the whole sketchbook in one file, to AirDrop to the computer
-  $('#lnSend').onclick = async () => {
+  $('#lnSend').onclick = () => { if (link.ready()) sendNow(); else askPw(); };
+  async function sendFile() {
     const list = await seeds.all();
     if (!list.length) { toast('The sketchbook is empty'); return; }
     const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -673,7 +824,7 @@ export function initLens({ getP, toast, make }) {
     } catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  };
+  }
   $('#lnOpenPack').onclick = () => $('#lnPack').click();
   $('#lnPack').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = '';
@@ -688,6 +839,72 @@ export function initLens({ getP, toast, make }) {
       renderBook(); countBook();
     } catch { toast('That file is not a Tinna ideas file', 2600); }
   });
+
+  // ----- the phone and the computer: the ideas box (see link.js)
+  const link = initLink({
+    seeds,
+    onIdeas: n => {
+      countBook(); if (dlg.open && T.view === 'book') renderBook();
+      toast(`${n} new idea${n > 1 ? 's' : ''} from your phone`, 6000, dlg.open && T.view === 'book' ? null : { label: 'Open the Sketchbook', run: () => open('book') });
+    },
+  });
+  const linkBox = $('#lnLink'), linkForm = $('#lnLinkForm'), pwIn = $('#lnLinkPw');
+  const linkWhy = {
+    offline: 'No internet just now. They wait on the phone: try again in a moment.',
+    busy: 'GitHub is busy just now. Try again in a minute.',
+    key: 'The saving key no longer works, so Gunnar needs to make a new one. Send them as a file meanwhile.',
+  };
+  let sending = false;
+  async function sendNow({ quiet = false, only = null } = {}) {
+    if (sending) return false; sending = true;
+    if (!quiet) toast('Sending to your computer…', 20000);
+    try {
+      const n = await link.send({ only });
+      if (n) toast(quiet ? 'Sent to your computer too' : (n > 1 ? `${n} ideas sent. They will be in the Sketchbook on your computer` : 'Sent. It will be in the Sketchbook on your computer'), 3200);
+      else if (!quiet) toast('Your computer has all of them already', 2600);
+      return true;
+    } catch (e) {
+      if (!quiet) toast(linkWhy[e.message] || linkWhy.offline, 5200);
+      return false;
+    } finally { sending = false; }
+  }
+  // after Keep: across by itself, without a word if it cannot go yet
+  function quietSend(id) { if (touch && link.ready() && navigator.onLine !== false) setTimeout(() => sendNow({ quiet: true, only: [id] }), 300); }
+  async function getNow() {
+    toast('Looking for ideas from the phone…', 20000);
+    try {
+      const n = await link.take();
+      toast(n ? `${n} new idea${n > 1 ? 's' : ''} from your phone` : 'Nothing new from the phone yet', 2600);
+      countBook(); renderBook();
+    } catch (e) { toast(linkWhy[e.message] || linkWhy.offline, 5200); }
+  }
+  function askPw() {
+    $('#lnLinkH').textContent = touch ? 'Send ideas to your computer' : 'Ideas from your phone';
+    $('#lnLinkP').textContent = touch
+      ? 'Type your studio password once on this phone. After that, every idea you keep goes to your computer by itself, and is waiting in the Sketchbook there the next time you open the studio.'
+      : 'Type your studio password once on this computer. After that, ideas you keep on the phone (once it is opened the same way) arrive here by themselves whenever the studio is open.';
+    $('#lnLinkFile').textContent = touch ? 'Send as a file' : 'Add from a file';
+    pwIn.value = ''; linkBox.hidden = false;
+    setTimeout(() => pwIn.focus(), 60);
+  }
+  linkForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    linkForm.classList.add('busy');
+    try { await link.unlock(pwIn.value); }
+    catch (err) {
+      linkForm.classList.remove('busy');
+      if (err.message === 'pw') { toast('That’s not the studio password', 2200); linkForm.classList.remove('shake'); void linkForm.offsetWidth; linkForm.classList.add('shake'); pwIn.select(); }
+      else toast(linkWhy.offline, 4000);
+      return;
+    }
+    linkForm.classList.remove('busy'); linkBox.hidden = true; pwIn.value = '';
+    renderBook();
+    if (touch) sendNow(); else getNow();
+  });
+  $('#lnLinkFile').onclick = () => { linkBox.hidden = true; if (touch) sendFile(); else $('#lnPack').click(); };
+  $('#lnLinkX').onclick = () => { linkBox.hidden = true; };
+  linkBox.addEventListener('click', e => { if (e.target === linkBox) linkBox.hidden = true; });
+  $('#lnRecv').onclick = () => { if (link.ready()) getNow(); else askPw(); };
 
   addEventListener('resize', () => { if (dlg.open) { if (T.view === 'live') liveAsp(); paint(); if (T.view === 'seed') drawInset(); } });
 

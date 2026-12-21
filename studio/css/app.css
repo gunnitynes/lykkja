@@ -512,6 +512,7 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
 .lens[open] { display: flex; flex-direction: column; }
 .lens::backdrop { background: rgba(10,8,14,.7); }
 .lens button { color: inherit; }
+.lens[data-view=fit] .not-fit, .lens:not([data-view=fit]) .only-fit,
 .lens[data-view=live] .not-live, .lens[data-view=seed] .not-seed, .lens[data-view=book] .not-book,
 .lens:not([data-view=live]) .only-live, .lens:not([data-view=seed]) .only-seed, .lens:not([data-view=book]) .only-book { display: none !important; }
 .ln-top { height: 52px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
@@ -674,16 +675,20 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
 .ln-torch svg { width: 20px; height: 20px; }
 .ln-torch.on { background: #f3efe8; color: #15131a; }
 /* charts: the camera fills the stage */
-.lens[data-view=live][data-mode=charts] .ln-inset { inset: 0; width: 100%; height: 100%; opacity: 1; }
-.lens[data-view=live][data-mode=charts] .ln-inset video { object-fit: contain; }
-.lens[data-view=live][data-mode=charts] .ln-fabric { display: none; }
-.lens[data-view=live][data-mode=charts] .ln-guide { display: block; }
-.lens[data-view=live][data-mode=charts] .ln-found { display: block; }
-.lens[data-view=live][data-mode=charts] .ln-torch:not([hidden]) { display: grid; }
+.lens[data-view=live][data-mode=charts] .ln-inset, .lens[data-view=live][data-mode=crochet] .ln-inset { inset: 0; width: 100%; height: 100%; opacity: 1; }
+.lens[data-view=live][data-mode=charts] .ln-inset video, .lens[data-view=live][data-mode=crochet] .ln-inset video { object-fit: contain; }
+.lens[data-view=live][data-mode=charts] .ln-fabric, .lens[data-view=live][data-mode=crochet] .ln-fabric { display: none; }
+.lens[data-view=live][data-mode=charts] .ln-guide, .lens[data-view=live][data-mode=crochet] .ln-guide { display: block; }
+.lens[data-view=live][data-mode=charts] .ln-found, .lens[data-view=live][data-mode=crochet] .ln-found { display: block; }
+.lens[data-view=live][data-mode=charts] .ln-torch:not([hidden]), .lens[data-view=live][data-mode=crochet] .ln-torch:not([hidden]) { display: grid; }
 .lens[data-view=live][data-mode=charts] #lnStyles,
 .lens[data-view=live][data-mode=charts] #lnLayouts,
 .lens[data-view=live][data-mode=charts] .ln-row,
-.lens[data-view=live][data-mode=charts] .ln-info { display: none; }
+.lens[data-view=live][data-mode=charts] .ln-info,
+.lens[data-view=live][data-mode=crochet] #lnStyles,
+.lens[data-view=live][data-mode=crochet] #lnLayouts,
+.lens[data-view=live][data-mode=crochet] .ln-row,
+.lens[data-view=live][data-mode=crochet] .ln-info { display: none; }
 @media (max-width: 380px) {
   .ln-bookword { display: none; }
   .ln-bookic { display: block; }
@@ -720,4 +725,44 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
 .ln-bookhint { margin: 0; padding: 8px 14px 0; font-size: 12.5px; line-height: 1.4; color: rgba(255,255,255,.55); flex: none; border-top: 1px solid rgba(255,255,255,.08); }
 .ln-bookhint + .ln-bookfoot { border-top: 0; }
 .ln-bookfoot [hidden] { display: none; }
-.ln-toast button { margin-left: 14px; border: 0; background: none; color: #0f7f7a; font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 0; }
+#toast button, .ln-toast button { margin-left: 14px; border: 0; background: none; color: #0f7f7a; font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 0; }
+
+/* crochet: the fitting screen (a photo of her work, the stitch grid on it) */
+.ln-fitcv { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; display: none; touch-action: none; }
+.lens[data-view=fit] .ln-fitcv { display: block; }
+.lens[data-view=fit] .ln-fabric, .lens[data-view=fit] .ln-inset, .lens[data-view=fit] #lnStyles,
+.lens[data-view=fit] #lnLayouts, .lens[data-view=fit] .ln-row { display: none; }
+.ln-fitbar { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.ln-fitrow { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.ln-fitrow .ln-step { flex: none; }
+.ln-fitrow .ln-step small { display: block; font-size: 10.5px; color: rgba(255,255,255,.55); line-height: 1; text-transform: uppercase; letter-spacing: .05em; }
+.ln-fitrow .ln-step b { font-size: 15px; }
+.ln-fitrow .ln-step > span { text-align: center; min-width: 64px; }
+.ln-fitbar .ln-seedrow button.primary { background: #37c6c0; border-color: #37c6c0; color: #10201f; }
+.ln-title.only-fit { font-size: 17px; }
+.ln-mode button { padding: 7px 12px; }
+@media (max-width: 380px) { .ln-mode button { padding: 7px 9px; font-size: 13px; } }
+
+.x-share { margin: 0 0 14px; }
+.x-share .primary { width: 100%; padding: 12px; font-size: 15px; }
+.x-share .hint { margin: 6px 0 0; }
+
+/* the phone and the computer, linked */
+.ln-book { position: relative; }
+.ln-link { position: absolute; inset: 0; z-index: 20; background: rgba(12,11,16,.82); display: grid; place-items: center; padding: 16px; }
+.ln-link[hidden] { display: none; }
+.ln-linkbox { position: relative; background: #1b1922; border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 20px 18px 16px; max-width: 400px; width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.ln-linkbox h3 { margin: 0; font-size: 19px; }
+.ln-linkbox p { margin: 0; font-size: 14.5px; line-height: 1.45; color: rgba(255,255,255,.82); }
+.ln-linkbox .ln-small { font-size: 12.5px; color: rgba(255,255,255,.55); }
+.ln-code { font-family: var(--mono); font-size: 44px !important; letter-spacing: .12em; text-align: center; color: #f3efe8 !important; padding: 6px 0; }
+.ln-codein { font-family: var(--mono); font-size: 32px; letter-spacing: .14em; text-align: center; text-transform: uppercase; background: #0f0e14; color: #f3efe8; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 10px; width: 100%; }
+.ln-pwin { font-size: 17px; background: #0f0e14; color: #f3efe8; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 12px; width: 100%; }
+.ln-pwin:focus, .ln-codein:focus { outline: 2px solid #37c6c0; border-color: transparent; }
+.ln-linkstate { text-align: center; font-size: 13.5px !important; }
+.ln-linkstate.ok { color: #37c6c0 !important; }
+.ln-linkx { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 99px; border: 0; background: none; font-size: 22px; color: rgba(255,255,255,.6); }
+.ln-linkbox .ln-seedrow button { flex: 1; }
+#toast button { color: #6fe0d8; }
+.ln-linkbox.busy { opacity: .7; pointer-events: none; }
+.ln-linkbox.shake { animation: shake .35s; }

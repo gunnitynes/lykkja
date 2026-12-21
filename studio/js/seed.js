@@ -620,3 +620,415 @@ export function findRepeat(want, w, h, cuts = []) {
   const { score, ...rep } = best;
   return rep;
 }
+
+// ---------------------------------------------------------------------------
+// A photo of crocheted mosaic fabric. There are no printed lines: the stitches
+// themselves repeat, so the stitch width and the row height are measured from
+// that repeat. The piece is found on the table (or fills the picture), its
+// four corners give the flat view, and each stitch is read by its colour.
+// img: { data, width, height }. opt: { quad: [[x,y]×4 tl,tr,br,bl], nc, nr }.
+// Returns { want, w, h, cols, sections: [], cuts: [], quad, nc, nr } or null.
+
+// the homography taking the unit square (0,0),(1,0),(1,1),(0,1) to a quad
+export function homography(q) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2;
+  const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+  let g = 0, h = 0;
+  if (Math.abs(sx) > 1e-9 || Math.abs(sy) > 1e-9) {
+    const den = dx1 * dy2 - dx2 * dy1;
+    g = (sx * dy2 - dx2 * sy) / den; h = (dx1 * sy - sx * dy1) / den;
+  }
+  const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
+  return (u, v) => { const z = g * u + h * v + 1; return [(a * u + b * v + x0) / z, (d * u + e * v + y0) / z]; };
+}
+
+// where the piece lies: the colour round the edge of the picture is the
+// table, if it is hardly found in the middle
+export function findPiece(img) {
+  const { data, width: W, height: H } = img;
+  const f = Math.min(1, 320 / Math.max(W, H)), w = Math.max(8, Math.round(W * f)), h = Math.max(8, Math.round(H * f));
+  const px = new Float32Array(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    // average a little patch, so the texture of the yarn is smoothed away
+    let r = 0, g = 0, b = 0, n = 0;
+    const X0 = Math.floor(x / f), Y0 = Math.floor(y / f), X1 = Math.min(W, Math.floor((x + 1) / f)), Y1 = Math.min(H, Math.floor((y + 1) / f));
+    const st = Math.max(1, Math.floor((X1 - X0) / 3));
+    for (let yy = Y0; yy < Y1; yy += st) for (let xx = X0; xx < X1; xx += st) { const i = (yy * W + xx) * 4; r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
+    const j = (y * w + x) * 3; px[j] = r / n; px[j + 1] = g / n; px[j + 2] = b / n;
+  }
+  const at = (x, y) => { const j = (y * w + x) * 3; return [px[j], px[j + 1], px[j + 2]]; };
+  const border = [];
+  for (let x = 0; x < w; x++) border.push(at(x, 0), at(x, h - 1));
+  for (let y = 1; y < h - 1; y++) border.push(at(0, y), at(w - 1, y));
+  // the table: a colour that may get lighter or darker across the picture
+  // (fitted to the edge of the picture as a flat slope per channel)
+  const bxy = [];
+  for (let x = 0; x < w; x++) bxy.push([x, 0], [x, h - 1]);
+  for (let y = 1; y < h - 1; y++) bxy.push([0, y], [w - 1, y]);
+  const fitPlane = (vals, use) => {
+    let a = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], r = [0, 0, 0];
+    bxy.forEach(([x, y], i) => { if (!use[i]) return; const v = [1, x / w, y / h]; for (let p2 = 0; p2 < 3; p2++) { r[p2] += v[p2] * vals[i]; for (let q = 0; q < 3; q++) a[p2][q] += v[p2] * v[q]; } });
+    // 3×3 solve (Cramer)
+    const det = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    const D = det(a); if (Math.abs(D) < 1e-9) return [median(vals), 0, 0];
+    return [0, 1, 2].map(c => det(a.map((row, i) => row.map((v, j) => j === c ? r[i] : v))) / D);
+  };
+  // fit, drop the edge points that do not fit (the piece reaching the edge), fit again
+  let use = border.map(() => true), planes;
+  for (let it = 0; it < 3; it++) {
+    planes = [0, 1, 2].map(k => fitPlane(border.map(c => c[k]), use));
+    const res = border.map((c, i) => Math.hypot(...[0, 1, 2].map(k => c[k] - (planes[k][0] + planes[k][1] * bxy[i][0] / w + planes[k][2] * bxy[i][1] / h))));
+    const cut = Math.max(18, [...res].sort((a, b) => a - b)[Math.floor(res.length * 0.6)] * 2.2);
+    use = res.map(v => v < cut);
+  }
+  const tableAt = (x, y) => [0, 1, 2].map(k => planes[k][0] + planes[k][1] * x / w + planes[k][2] * y / h);
+  const dxy = (c, x, y) => { const t = tableAt(x, y); return Math.hypot(c[0] - t[0], c[1] - t[1], c[2] - t[2]); };
+  const bd = border.map((c, i) => dxy(c, bxy[i][0], bxy[i][1])).sort((a, b) => a - b);
+  const tol = Math.max(22, bd[Math.floor(bd.length * 0.7)] * 1.6);
+  const onBorder = bd.filter(v => v < tol).length / bd.length;
+  const m = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) m[y * w + x] = dxy(at(x, y), x, y) > tol ? 1 : 0;
+  // the middle should be mostly piece
+  let mid = 0, mn = 0;
+  for (let y = Math.floor(h * 0.3); y < h * 0.7; y++) for (let x = Math.floor(w * 0.3); x < w * 0.7; x++) { mid += m[y * w + x]; mn++; }
+  const full = [[0, 0], [W, 0], [W, H], [0, H]];
+  if (onBorder < 0.6 || mid / mn < 0.6) return { quad: full, found: false };
+  const c1 = openClose(m, w, h, 1, true);
+  // the biggest part touching the middle
+  const lab = new Int32Array(w * h).fill(-1); let best = -1, bestN = 0;
+  for (let s = 0; s < w * h; s++) {
+    if (!c1[s] || lab[s] >= 0) continue;
+    const st = [s]; lab[s] = s; let n = 0;
+    while (st.length) {
+      const i = st.pop(); n++;
+      const x = i % w, y = (i / w) | 0;
+      for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + ax, Y = y + ay; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        const k = Y * w + X; if (c1[k] && lab[k] < 0) { lab[k] = s; st.push(k); }
+      }
+    }
+    if (n > bestN) { bestN = n; best = s; }
+  }
+  if (bestN < w * h * 0.08) return { quad: full, found: false };
+  const pts = []; for (let i = 0; i < w * h; i++) if (lab[i] === best) pts.push([(i % w) + 0.5, ((i / w) | 0) + 0.5]);
+  // turn of the piece (its main direction, folded into ±45°)
+  let mx = 0, my = 0; for (const [x, y] of pts) { mx += x; my += y; } mx /= pts.length; my /= pts.length;
+  // the edges' directions: a histogram of the boundary's local direction
+  const isIn = (x, y) => x >= 0 && y >= 0 && x < w && y < h && lab[y * w + x] === best;
+  const hist = new Float32Array(90);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    if (!isIn(x, y)) continue;
+    const gx = (isIn(x + 1, y) ? 1 : 0) - (isIn(x - 1, y) ? 1 : 0), gy = (isIn(x, y + 1) ? 1 : 0) - (isIn(x, y - 1) ? 1 : 0);
+    if (!gx && !gy) continue;
+    let a = Math.atan2(gy, gx) * 180 / Math.PI; a = ((a % 90) + 90) % 90; hist[Math.round(a) % 90]++;
+  }
+  // smooth the histogram round the circle and take its peak
+  let ang = 0, hv = -1;
+  for (let a = 0; a < 90; a++) { let s = 0; for (let d = -6; d <= 6; d++) s += hist[(a + d + 90) % 90]; if (s > hv) { hv = s; ang = a; } }
+  if (ang > 45) ang -= 90;
+  const t = ang * Math.PI / 180, ca = Math.cos(t), sa = Math.sin(t);
+  // corners: extremes along the diagonals of the turned frame
+  const rot = ([x, y]) => [(x - mx) * ca + (y - my) * sa, -(x - mx) * sa + (y - my) * ca];
+  const ext = (fx) => pts.reduce((b, p) => { const v = fx(rot(p)); return v > b[0] ? [v, p] : b; }, [-Infinity, null])[1];
+  const tl = ext(([u, v]) => -u - v), tr = ext(([u, v]) => u - v), br = ext(([u, v]) => u + v), bl = ext(([u, v]) => -u + v);
+  // each side as a straight line through the piece's outline between its
+  // corners (fitted, leaving out bumps), corners where the lines meet
+  const C0 = [tl, tr, br, bl];
+  const edgePts = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    if (!isIn(x, y)) continue;
+    if (isIn(x + 1, y) && isIn(x - 1, y) && isIn(x, y + 1) && isIn(x, y - 1)) continue;
+    edgePts.push([x + 0.5, y + 0.5]);
+  }
+  const fitSide = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+    // points along the middle 80% of the side, near its line
+    let pts = edgePts.filter(([x, y]) => { const t = ((x - a[0]) * ux + (y - a[1]) * uy) / L, d = (x - a[0]) * nx + (y - a[1]) * ny; return t > 0.1 && t < 0.9 && Math.abs(d) < Math.max(3, L * 0.06); });
+    if (pts.length < 6) return null;
+    let line = null;
+    for (let it = 0; it < 3; it++) {
+      // total least squares
+      let mx2 = 0, my2 = 0; for (const [x, y] of pts) { mx2 += x; my2 += y; } mx2 /= pts.length; my2 /= pts.length;
+      let sxx = 0, sxy = 0, syy = 0; for (const [x, y] of pts) { sxx += (x - mx2) ** 2; sxy += (x - mx2) * (y - my2); syy += (y - my2) ** 2; }
+      const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), dir = [Math.cos(th), Math.sin(th)], nrm = [-dir[1], dir[0]];
+      line = { p: [mx2, my2], n: nrm };
+      const res = pts.map(([x, y]) => Math.abs((x - mx2) * nrm[0] + (y - my2) * nrm[1]));
+      const cut = Math.max(1.2, [...res].sort((a2, b2) => a2 - b2)[Math.floor(res.length * 0.7)] * 1.5);
+      pts = pts.filter((_, i) => res[i] <= cut);
+      if (pts.length < 6) break;
+    }
+    return line;
+  };
+  const sides = [0, 1, 2, 3].map(i => fitSide(C0[i], C0[(i + 1) % 4]));
+  const meet = (A, B) => {
+    const det = A.n[0] * B.n[1] - A.n[1] * B.n[0]; if (Math.abs(det) < 1e-6) return null;
+    const ca2 = A.n[0] * A.p[0] + A.n[1] * A.p[1], cb = B.n[0] * B.p[0] + B.n[1] * B.p[1];
+    return [(ca2 * B.n[1] - A.n[1] * cb) / det, (A.n[0] * cb - ca2 * B.n[0]) / det];
+  };
+  // corner i lies on sides i-1 and i; the outline runs through pixel
+  // centres, half a pixel inside the edge: push the lines out by that
+  const out = sides.map((sd, i) => {
+    if (!sd) return null;
+    const cen = [mx, my], sgn = Math.sign((sd.p[0] - cen[0]) * sd.n[0] + (sd.p[1] - cen[1]) * sd.n[1]) || 1;
+    return { p: [sd.p[0] + sd.n[0] * sgn * 0.5, sd.p[1] + sd.n[1] * sgn * 0.5], n: sd.n };
+  });
+  const quad = C0.map((c, i) => {
+    const A = out[(i + 3) % 4], B = out[i], m = A && B ? meet(A, B) : null;
+    const q = m && Math.hypot(m[0] - c[0], m[1] - c[1]) < Math.max(w, h) * 0.1 ? m : c;
+    return [q[0] / f, q[1] / f];
+  });
+  return { quad, found: true };
+}
+
+export function readFabric(img, opt = {}) {
+  const { data, width: W0, height: H0 } = img;
+  if (W0 < 80 || H0 < 80) return null;
+  const piece = opt.quad ? { quad: opt.quad, found: true } : findPiece(img), quad = piece.quad;
+  const Hm = homography(quad);
+  const side = (a, b) => Math.hypot(quad[a][0] - quad[b][0], quad[a][1] - quad[b][1]);
+  const qw = (side(0, 1) + side(3, 2)) / 2, qh = (side(0, 3) + side(1, 2)) / 2;
+  const S = Math.min(1100 / Math.max(qw, qh), 2);
+  const RW = Math.max(60, Math.round(qw * S)), RH = Math.max(60, Math.round(qh * S));
+  // the flat view, bilinear from the photo
+  const R = new Float32Array(RW * RH * 3), Lm = new Float32Array(RW * RH);
+  for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
+    const [sx, sy] = Hm((x + 0.5) / RW, (y + 0.5) / RH);
+    const X = clamp(sx - 0.5, 0, W0 - 1.001), Y = clamp(sy - 0.5, 0, H0 - 1.001), x0 = X | 0, y0 = Y | 0, fx = X - x0, fy = Y - y0;
+    const j = (y * RW + x) * 3;
+    for (let k = 0; k < 3; k++) {
+      const i = (y0 * W0 + x0) * 4 + k;
+      R[j + k] = (data[i] * (1 - fx) + data[i + 4] * fx) * (1 - fy) + (data[i + W0 * 4] * (1 - fx) + data[i + W0 * 4 + 4] * fx) * fy;
+    }
+    Lm[y * RW + x] = 0.2126 * R[j] + 0.7152 * R[j + 1] + 0.0722 * R[j + 2];
+  }
+  // the gaps between stitches: narrow lines darker than the yarn on both sides
+  // (an edge between two colours is not a gap: one side matches it)
+  const Cx = new Float64Array(RW), Cy = new Float64Array(RH);
+  const m0 = Math.round(RW * 0.03), m1 = Math.round(RH * 0.03);   // not the ragged edge
+  const Ks = [2, 3, 4, 6];
+  for (let y = m1; y < RH - m1; y++) for (let x = 6; x < RW - 6; x++) {
+    const i = y * RW + x, c = Lm[i];
+    let vx = 0;
+    for (const k of Ks) { const a2 = Lm[i - k], b2 = Lm[i + k], v = (Math.min(a2, b2) - c) / Math.max(20, Math.max(a2, b2)); if (v > vx) vx = v; }
+    Cx[x] += vx;
+  }
+  for (let y = 6; y < RH - 6; y++) for (let x = m0; x < RW - m0; x++) {
+    const i = y * RW + x, c = Lm[i];
+    let vy = 0;
+    for (const k of Ks) { const a2 = Lm[i - k * RW], b2 = Lm[i + k * RW], v = (Math.min(a2, b2) - c) / Math.max(20, Math.max(a2, b2)); if (v > vy) vy = v; }
+    Cy[y] += vy;
+  }
+  // fold a profile at a period: how much of its swing lines up
+  const fold = (P, n, per, lo, hi) => {
+    const B = 16, sum = new Float64Array(B), cnt = new Float64Array(B);
+    let mu = 0, nn = 0; for (let i = lo; i < hi; i++) { mu += P[i]; nn++; } mu /= nn;
+    let tot = 0; for (let i = lo; i < hi; i++) tot += (P[i] - mu) ** 2;
+    for (let i = lo; i < hi; i++) { const b = Math.floor(((i % per) / per) * B) % B; sum[b] += P[i] - mu; cnt[b]++; }
+    let ex = 0, minB = 0, minV = -Infinity;
+    for (let b = 0; b < B; b++) if (cnt[b]) { const m = sum[b] / cnt[b]; ex += m * m * cnt[b]; if (m > minV) { minV = m; minB = b; } }
+    return { v: ex / Math.max(1e-9, tot), gap: (minB + 0.5) / B * per };
+  };
+  // how many: the count whose fold lines up best; of counts that line up
+  // almost as well, the most stitches (a multiple of the true width lines up
+  // just as well, half of it does not)
+  const bestCount = (P, n, lo, hi, kmin, kmax, most = true) => {
+    const res = [];
+    for (let k = kmin; k <= kmax; k += 0.05) res.push({ k, ...fold(P, n, n / k, lo, hi) });
+    if (!res.length) return null;
+    // smooth over neighbours, then keep the peaks
+    const sm = res.map((r, i) => { let s = 0, c = 0; for (let d = -2; d <= 2; d++) if (res[i + d]) { s += res[i + d].v; c++; } return { ...r, s: s / c }; });
+    const top = Math.max(...sm.map(r => r.s));
+    const peaks = sm.filter((r, i) => r.s >= top * 0.8 && (!sm[i - 1] || sm[i - 1].s <= r.s) && (!sm[i + 1] || sm[i + 1].s <= r.s));
+    return most ? peaks.reduce((a, b) => b.k > a.k ? b : a) : sm.reduce((a, b) => b.s > a.s ? b : a);
+  };
+  if (readFabric.debug) readFabric.debug.C = { Cx, Cy };
+  const fx = opt.nc ? { k: opt.nc, ...fold(Cx, RW, RW / opt.nc, 6, RW - 6) } : bestCount(Cx, RW, 6, RW - 6, 5, RW / 7);
+  if (!fx) return null;
+  const pxi = RW / fx.k;
+  // rows: about as tall as a stitch is wide (opt.rowRatio: row height ÷ stitch width)
+  const ratio = opt.rowRatio || 0.95, est = RH / (pxi * ratio);
+  const fy = opt.nr ? { k: opt.nr, ...fold(Cy, RH, RH / opt.nr, 6, RH - 6) } : bestCount(Cy, RH, 6, RH - 6, Math.max(4, est * 0.72), Math.min(RH / 5, est * 1.38), false);
+  if (!fy) return null;
+  const fxN = fx.k, fyN = fy.k;
+  // a piece that fills the found outline has a whole number of stitches
+  const whole = v => Math.abs(v - Math.round(v)) < (opt.quad ? 0.3 : 0.45) ? Math.round(v) : Math.floor(v);
+  let nc = Math.max(1, whole(fxN)), nr = Math.max(1, whole(fyN));
+  let px = RW / Math.max(fxN, nc), py = RH / Math.max(fyN, nr);
+  // light that falls off across the piece: even it out
+  const blk = Math.max(8, Math.round(Math.max(px, py) * 6));
+  const gw = Math.ceil(RW / blk), gh = Math.ceil(RH / blk), lum = new Float32Array(gw * gh);
+  for (let by = 0; by < gh; by++) for (let bx = 0; bx < gw; bx++) {
+    let s = 0, n = 0;
+    for (let y = by * blk; y < Math.min(RH, (by + 1) * blk); y += 2) for (let x = bx * blk; x < Math.min(RW, (bx + 1) * blk); x += 2) { s += Lm[y * RW + x]; n++; }
+    lum[by * gw + bx] = s / Math.max(1, n);
+  }
+  const allL = [...lum].sort((a, b) => a - b), Lmid = allL[allL.length >> 1] || 1;
+  const light = (x, y) => {
+    const u = clamp(x / blk - 0.5, 0, gw - 1), v = clamp(y / blk - 0.5, 0, gh - 1), u0 = Math.min(gw - 2, u | 0), v0 = Math.min(gh - 2, v | 0);
+    if (gw < 2 || gh < 2) return 1;
+    const a = u - u0, b = v - v0;
+    const l = (lum[v0 * gw + u0] * (1 - a) + lum[v0 * gw + u0 + 1] * a) * (1 - b) + (lum[(v0 + 1) * gw + u0] * (1 - a) + lum[(v0 + 1) * gw + u0 + 1] * a) * b;
+    return clamp(Lmid / Math.max(10, l), 0.6, 1.7);
+  };
+  // the stitches' colours, for a grid starting at (ox, oy)
+  const sample = (ox, oy) => {
+    const out = [];
+    for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
+      const cx = ox + (c + 0.5) * px, cy = oy + (r + 0.5) * py, k = light(cx, cy);
+      const rs = [], gs = [], bs = [];
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+        const x = clamp(Math.round(cx + i * px * 0.12), 0, RW - 1), y = clamp(Math.round(cy + j * py * 0.12), 0, RH - 1), q = (y * RW + x) * 3;
+        rs.push(R[q] * k); gs.push(R[q + 1] * k); bs.push(R[q + 2] * k);
+      }
+      out.push([median(rs), median(gs), median(bs)]);
+    }
+    return out;
+  };
+  const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  const twoMeans = pts => {
+    const Lf = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let cen = [pts.reduce((a, b) => Lf(a) > Lf(b) ? a : b), pts.reduce((a, b) => Lf(a) < Lf(b) ? a : b)].map(c => c.slice());
+    let lab = new Uint8Array(pts.length);
+    for (let it = 0; it < 12; it++) {
+      lab = Uint8Array.from(pts, p => d2(p, cen[0]) <= d2(p, cen[1]) ? 0 : 1);
+      for (let k = 0; k < 2; k++) { const m = pts.filter((_, i) => lab[i] === k); if (m.length) cen[k] = [0, 1, 2].map(j => median(m.map(p => p[j]))); }
+    }
+    // how cleanly the stitches fall into two colours
+    let err = 0; for (let i = 0; i < pts.length; i++) err += Math.min(d2(pts[i], cen[0]), d2(pts[i], cen[1]));
+    return { lab, cen, fit: err / pts.length / Math.max(1, d2(cen[0], cen[1])) };
+  };
+  // where the stitches start: the grid offset whose squares are each most
+  // nearly one colour
+  const spareX = RW - nc * px, spareY = RH - nr * py;
+  // (once she has fitted the corners to the stitches, the grid starts there)
+  const fixed = !!(opt.quad && opt.nc && opt.nr);
+  let bestG = null;
+  for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) {
+    const ox = fixed ? 0 : clamp(spareX / 2 + (a - 2) / 5 * px, 0, Math.max(0, spareX));
+    const oy = fixed ? 0 : clamp(spareY / 2 + (b - 2) / 5 * py, 0, Math.max(0, spareY));
+    const tm = twoMeans(sample(ox, oy));
+    if (!bestG || tm.fit < bestG.tm.fit) bestG = { ox, oy, tm };
+    if (fixed) break;
+  }
+  let { lab, cen } = bestG.tm;
+  // each stitch's two legs read as two stitches: then every pair of
+  // neighbouring columns is the same. Read again at half as many.
+  if (!opt.nc && !opt._half && nc >= 12 && nc % 2 === 0) {
+    for (const o of [0, 1]) {
+      let same = 0, n = 0;
+      for (let r = 0; r < nr; r++) for (let c = o; c + 1 < nc; c += 2) { n++; if (lab[r * nc + c] === lab[r * nc + c + 1]) same++; }
+      if (same / n > 0.985) return readFabric(img, { ...opt, quad, nc: nc / 2, _half: true, _keepQuad: true });
+    }
+  }
+  if (Math.sqrt(d2(cen[0], cen[1])) < 28) return null;   // one colour: not mosaic
+  // the edge stitches at each end of a row show that row's own yarn: their
+  // colour changes every row. They are not part of the design.
+  const flips = c => { let n = 0; for (let r = 0; r + 1 < nr; r++) if (lab[r * nc + c] !== lab[(r + 1) * nc + c]) n++; return n / Math.max(1, nr - 1); };
+  let lef = 0, rig = nc - 1;
+  if (nc > 8 && flips(0) > 0.85) lef++;
+  if (nc > 8 && flips(nc - 1) > 0.85) rig--;
+  const w = rig - lef + 1;
+  // background: the colour of most stitches
+  let n1 = 0; for (let r = 0; r < nr; r++) for (let c = lef; c <= rig; c++) n1 += lab[r * nc + c];
+  const bg = n1 > nr * w / 2 ? 1 : 0;
+  const want = new Uint8Array(w * nr);
+  for (let r = 0; r < nr; r++) for (let c = 0; c < w; c++) want[r * w + c] = lab[(nr - 1 - r) * nc + lef + c] !== bg ? 1 : 0;
+  const hex = q => '#' + q.map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+  // the grid that was read, back in the photo
+  const toImg = (x, y) => Hm(x / RW, y / RH);
+  const { ox, oy } = bestG;
+  const grid = [toImg(ox, oy), toImg(ox + nc * px, oy), toImg(ox + nc * px, oy + nr * py), toImg(ox, oy + nr * py)];
+  return { want, w, h: nr, cols: [hex(cen[bg]), hex(cen[1 - bg])], sections: [], cuts: [], quad: grid, pieceQuad: quad, nc, nr, edges: [lef, nc - 1 - rig] };
+}
+
+// ---------------------------------------------------------------------------
+// A chart that is small in the picture (a page of a magazine, a chart across
+// the room): the picture is read in close-up crops at full detail. at: a
+// point she tapped (0..1), to look there first. Returns the chart with
+// .crop = { x, y } (where the crop starts) and .corners in the whole picture.
+function subImage(img, x0, y0, w, h) {
+  x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0));
+  w = Math.min(img.width - x0, Math.round(w)); h = Math.min(img.height - y0, Math.round(h));
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) out.set(img.data.subarray(((y0 + y) * img.width + x0) * 4, ((y0 + y) * img.width + x0 + w) * 4), y * w * 4);
+  return { data: out, width: w, height: h, x0, y0 };
+}
+// where in the picture a chart is: the place thick with fine lines in both
+// directions. Returns { x, y, w, h } in the picture, or null.
+export function findChartArea(img, at = null) {
+  const { data, width: W0, height: H0 } = img;
+  const f = Math.min(1, 640 / Math.max(W0, H0)), w = Math.round(W0 * f), h = Math.round(H0 * f);
+  const L = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (Math.min(H0 - 1, Math.round(y / f)) * W0 + Math.min(W0 - 1, Math.round(x / f))) * 4;
+    L[y * w + x] = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+  }
+  const vx = new Uint8Array(w * h), vy = new Uint8Array(w * h);
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+    const i = y * w + x, c = L[i];
+    for (const k of [1, 2]) {
+      const a = L[i - k], b = L[i + k]; if ((Math.min(a, b) - c) / Math.max(30, Math.max(a, b)) > 0.07) vx[i] = 1;
+      const u = L[i - k * w], d = L[i + k * w]; if ((Math.min(u, d) - c) / Math.max(30, Math.max(u, d)) > 0.07) vy[i] = 1;
+    }
+  }
+  // density of each in blocks
+  const B = 12, bw = Math.ceil(w / B), bh = Math.ceil(h / B), dx = new Float32Array(bw * bh), dy = new Float32Array(bw * bh);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = ((y / B) | 0) * bw + ((x / B) | 0); dx[j] += vx[y * w + x]; dy[j] += vy[y * w + x]; }
+  const m = new Uint8Array(bw * bh);
+  for (let j = 0; j < bw * bh; j++) m[j] = dx[j] / (B * B) > 0.03 && dy[j] / (B * B) > 0.03 ? 1 : 0;
+  const mc = openClose(m, bw, bh, 1, true);
+  // the biggest part (or the one she tapped)
+  const lab = new Int32Array(bw * bh).fill(-1), comps = [];
+  for (let s0 = 0; s0 < bw * bh; s0++) {
+    if (!mc[s0] || lab[s0] >= 0) continue;
+    const st = [s0]; lab[s0] = comps.length; let n = 0, x0 = bw, y0 = bh, x1 = 0, y1 = 0;
+    while (st.length) {
+      const i = st.pop(), x = i % bw, y = (i / bw) | 0; n++;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + ax, Y = y + ay; if (X < 0 || Y < 0 || X >= bw || Y >= bh) continue; const k = Y * bw + X; if (mc[k] && lab[k] < 0) { lab[k] = comps.length; st.push(k); } }
+    }
+    comps.push({ n, x0, y0, x1, y1 });
+  }
+  if (!comps.length) return null;
+  let pick = comps.reduce((a, b) => b.n > a.n ? b : a);
+  if (at) { const j = Math.min(bh - 1, (at[1] * h / B) | 0) * bw + Math.min(bw - 1, (at[0] * w / B) | 0); if (lab[j] >= 0) pick = comps[lab[j]]; }
+  if (pick.n < 6) return null;
+  const k = B / f, mx = (pick.x1 - pick.x0 + 1) * k * 0.12, my = (pick.y1 - pick.y0 + 1) * k * 0.12;
+  const x = Math.max(0, pick.x0 * k - mx), y = Math.max(0, pick.y0 * k - my);
+  return { x, y, w: Math.min(W0, (pick.x1 + 1) * k + mx) - x, h: Math.min(H0, (pick.y1 + 1) * k + my) - y };
+}
+export function readChartSmall(img, { at = null } = {}) {
+  const W = img.width, H = img.height;
+  const read = (x0, y0, w, h) => {
+    const im = w >= W && h >= H ? img : subImage(img, x0, y0, w, h);
+    let ch = null; try { ch = readAnyChart(im); } catch { ch = null; }
+    if (!ch) return null;
+    const ox = im === img ? 0 : im.x0, oy = im === img ? 0 : im.y0;
+    if (ch.corners) { const { P, f } = ch.corners; ch.corners = { P: P.map(row => row.map(([x, y]) => [x + ox * f, y + oy * f])), f }; }
+    ch.crop = { x: ox, y: oy };
+    return ch;
+  };
+  // how much of the picture a read chart covers
+  const span = ch => {
+    if (!ch?.corners) return 1;
+    const { P, f } = ch.corners, all = P.flat();
+    const xs = all.map(q => q[0] / f), ys = all.map(q => q[1] / f);
+    return Math.max((Math.max(...xs) - Math.min(...xs)) / W, (Math.max(...ys) - Math.min(...ys)) / H);
+  };
+  let best = read(0, 0, W, H);
+  if (best && span(best) > 0.55) return best;
+  const keep = ch => { if (ch && (!best || ch.w * ch.h > best.w * best.h)) best = ch; };
+  // where the fine lines are; then the place she tapped; then a few crops
+  const area = findChartArea(img, at);
+  if (area && area.w * area.h < W * H * 0.7) keep(read(area.x, area.y, area.w, area.h));
+  if (best && span(best) > 0.2) return best;
+  const tries = [];
+  if (at) for (const s of [0.5, 0.33]) tries.push({ x: at[0] * W - W * s / 2, y: at[1] * H - H * s / 2, s });
+  for (const s of [0.6, 0.4]) {
+    tries.push({ x: (W - W * s) / 2, y: (H - H * s) / 2, s });
+    for (const [fx, fy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) tries.push({ x: fx * (W - W * s), y: fy * (H - H * s), s });
+  }
+  for (const t of tries) keep(read(clamp(t.x, 0, W - W * t.s), clamp(t.y, 0, H - H * t.s), W * t.s, H * t.s));
+  return best;
+}

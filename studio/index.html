@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=24">
+<link rel="stylesheet" href="css/app.css?v=28">
 </head>
 <body>
 <header class="top">
@@ -121,7 +121,8 @@
 
     <div class="tabbody" data-body="written" hidden>
       <div class="bar">
-        <button id="wCopy" class="primary sm">Copy for Word</button>
+        <button id="wShare" class="primary sm">Share the recipe</button>
+        <button id="wCopy" class="sm">Copy for Word</button>
         <button id="wTxt" class="sm">Download .txt</button>
         <span class="grow"></span>
         <select id="wPreset" class="sm" title="Wording">
@@ -307,7 +308,8 @@
 <dialog id="dlgExport" class="dlg">
   <header><h2>Export</h2><button class="close" data-close>×</button></header>
   <section>
-    <h3>Pattern pages → PDF</h3>
+    <div class="x-share"><button id="xShare" class="primary">Share the recipe</button><p class="hint">The written rows, the chart and a picture of the fabric, to send by message or email, or to AirDrop.</p></div>
+      <h3>Pattern pages → PDF</h3>
     <div class="checks">
       <label class="chk"><input type="checkbox" id="xKey" checked> Symbol key</label>
       <label class="chk"><input type="checkbox" id="xCharts" checked> Charts</label>
@@ -366,11 +368,12 @@
 <dialog id="dlgLens" class="lens" data-view="live">
   <header class="ln-top">
     <button id="lnClose" class="ln-x" aria-label="Close">×</button>
-    <span class="ln-mode only-live" id="lnMode"><button data-m="things">Things</button><button data-m="charts">Charts</button></span>
+    <span class="ln-mode only-live" id="lnMode"><button data-m="things">Things</button><button data-m="crochet">Crochet</button><button data-m="charts">Charts</button></span>
     <span class="ln-gap only-live"></span>
     <input id="lnName" class="ln-name only-seed" placeholder="Name this idea" spellcheck="false">
     <b class="ln-title only-book">Sketchbook</b>
-    <button id="lnToBook" class="ln-pill not-book" aria-label="Sketchbook"><svg class="ln-bookic" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg><span class="ln-bookword">Sketchbook</span> <span id="lnCount" class="ln-count"></span></button>
+    <b class="ln-title only-fit">Check the stitches</b><span class="ln-gap only-fit"></span>
+    <button id="lnToBook" class="ln-pill not-book not-fit" aria-label="Sketchbook"><svg class="ln-bookic" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg><span class="ln-bookword">Sketchbook</span> <span id="lnCount" class="ln-count"></span></button>
     <button id="lnToLens" class="ln-pill only-book">Lens</button>
   </header>
   <div class="ln-body not-book">
@@ -384,6 +387,7 @@
       <canvas id="lnGuide" class="ln-guide"></canvas>
       <p class="ln-found" id="lnFound"></p>
       <button id="lnTorch" class="ln-torch" hidden aria-label="Light"><svg viewBox="0 0 24 24"><path d="M9 2h6l-1 7h4l-8 13 2-9H8z"/></svg></button>
+      <canvas id="lnFitCv" class="ln-fitcv"></canvas>
       <div class="ln-nocam" id="lnNoCam" hidden><p>The camera isn’t available here.</p><button id="lnPickCam" class="primary">Choose a photo</button></div>
     </div>
     <p class="ln-info" id="lnInfo"></p>
@@ -399,6 +403,14 @@
       <button id="lnShutter" class="ln-shutter" aria-label="Keep this moment as an idea"><i></i></button>
       <span class="ln-ic big ghostly"></span>
     </div>
+    <div class="ln-fitbar only-fit">
+      <div class="ln-fitrow">
+        <span class="ln-step"><button id="lnNcM" aria-label="Fewer stitches">−</button><span><small>Stitches</small><b id="lnNc">0</b></span><button id="lnNcP" aria-label="More stitches">+</button></span>
+        <span class="ln-step"><button id="lnNrM" aria-label="Fewer rows">−</button><span><small>Rows</small><b id="lnNr">0</b></span><button id="lnNrP" aria-label="More rows">+</button></span>
+        <button id="lnTurn" class="ln-ic" title="Turn the photo" aria-label="Turn the photo"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+      </div>
+      <div class="ln-seedrow"><button id="lnFitBack">Retake</button><button id="lnFitUse" class="primary">Read the pattern</button></div>
+    </div>
     <div class="ln-seedbar only-seed">
       <div class="ln-seedrow"><button id="lnRetake">Back</button><button id="lnCircle">Circle it</button><button id="lnDel" hidden>Delete</button></div>
       <div class="ln-seedrow"><button id="lnKeep">Keep</button><button id="lnMake" class="primary">Make the pattern</button></div>
@@ -408,7 +420,17 @@
     <div id="lnBookEmpty" class="ln-empty"><p>No ideas yet. Point the Lens at one thing (a fork, a leaf, a key, a teacup) or at a chart, and press the round button to keep it here.</p><button id="lnEmptyLens" class="primary">Open the Lens</button></div>
     <div class="ln-grid" id="lnGrid"></div>
     <p class="ln-bookhint" id="lnBookHint"></p>
-    <footer class="ln-bookfoot"><button id="lnOpenPack">Add from a file</button><button id="lnSend" class="primary">Send to computer</button></footer>
+    <footer class="ln-bookfoot"><button id="lnOpenPack">Add from a file</button><button id="lnRecv">Get from the phone</button><button id="lnSend" class="primary">Send to computer</button></footer>
+    <div class="ln-link" id="lnLink" hidden>
+      <form class="ln-linkbox" id="lnLinkForm">
+        <h3 id="lnLinkH">Send ideas to your computer</h3>
+        <p id="lnLinkP">Type your studio password once on this phone. After that, every idea you keep goes to your computer by itself, and is waiting in the Sketchbook there the next time you open the studio.</p>
+        <input id="lnLinkPw" class="ln-pwin" type="password" autocomplete="current-password" placeholder="Studio password" aria-label="Studio password">
+        <p class="ln-small" id="lnLinkSmall">The ideas are locked with your password on the way, so only your own devices can open them.</p>
+        <div class="ln-seedrow"><button type="button" id="lnLinkFile">Send as a file</button><button type="submit" id="lnLinkGo" class="primary">Open</button></div>
+        <button type="button" id="lnLinkX" class="ln-linkx" aria-label="Close">×</button>
+      </form>
+    </div>
     <div class="ln-menu" id="lnMenu" hidden><button data-a="make">Make the pattern</button><button data-a="open">Open and change</button><button data-a="rename">Rename</button><button data-a="del" class="danger">Delete</button></div>
   </div>
   <div class="ln-coach" id="lnCoach" hidden><p id="lnCoachText"></p><button id="lnCoachOk">Got it</button></div>
@@ -514,7 +536,8 @@
       <h3>Paint the look</h3>
       <p>With <b>Look</b> and <b>Fill</b> you paint what the fabric should look like, in A or B — the app puts the X in the row above for you. A <b>New</b> pattern starts as a plain background (choose <i>Plain background</i>), so you just paint your pattern colour on; choose <i>Stripes</i> to start from plain A and B rows instead. Red boxes in the chart are stacked DCs that can't be worked; the <b>Check</b> tab lists them.</p>
       <h3>The Lens &amp; the Sketchbook</h3>
-      <p>The round mosaic button in the corner (on the phone) opens the <b>Lens</b>: point the camera at one thing (a fork, a leaf, a key, a teacup) and see it live as crocheted fabric in your two yarns. Try a look (Natural, Nordic, Line, Negative) and a layout (as it is, mirror, kaleidoscope, repeat ×3); swipe sideways on the fabric to change the layout. Press the round button to keep the moment. Tap <b>Circle it</b> and draw a loop round the thing with your finger: only that is kept, and it fills the fabric. <b>Keep</b> puts the idea in the <b>Sketchbook</b>; <b>Make the pattern</b> turns it into a chart. A photo or screenshot of a <b>chart</b> is read square by square instead: X marks and numbers are left out, and its repeat and thick section lines come along (tap <i>Read as a picture</i> to treat it as a picture). In the Sketchbook, tap an idea to change it, or its <b>⋯</b> button to make the pattern straight away, rename it or delete it (a deleted idea can be brought back with <i>Undo</i>). <b>Send to computer</b> makes one file of all the ideas to AirDrop or email; on the computer, open the Sketchbook (Ideas ▾ → Sketchbook) and choose <b>Add from a file</b>.</p>
+      <p>The round mosaic button in the corner (on the phone) opens the <b>Lens</b>: point the camera at one thing (a fork, a leaf, a key, a teacup) and see it live as crocheted fabric in your two yarns. Try a look (Natural, Nordic, Line, Negative) and a layout (as it is, mirror, kaleidoscope, repeat ×3); swipe sideways on the fabric to change the layout. Press the round button to keep the moment. Tap <b>Circle it</b> and draw a loop round the thing with your finger: only that is kept, and it fills the fabric. <b>Keep</b> puts the idea in the <b>Sketchbook</b>; <b>Make the pattern</b> turns it into a chart. A photo or screenshot of a <b>chart</b> is read square by square instead: X marks and numbers are left out, and its repeat and thick section lines come along (tap <i>Read as a picture</i> to treat it as a picture). In the Sketchbook, tap an idea to change it, or its <b>⋯</b> button to make the pattern straight away, rename it or delete it (a deleted idea can be brought back with <i>Undo</i>). <b>Send to computer</b> asks once for your studio password; after that every idea you keep on the phone goes to the computer by itself, locked with your password on the way, and appears in the Sketchbook there whenever the studio is open (press <b>Get from the phone</b> there the first time). A file still works too.</p>
+      <p><b>Crochet</b> in the Lens reads a piece you have made: lay it flat on a plain table with the rows level and press the round button. Check the grid it found (drag the four corners, change the number of stitches or rows), then <b>Read the pattern</b>. A chart far away or small on a page can be read too: in <b>Charts</b>, press the round button or pick the photo. <b>Share the recipe</b> (in Written, and in Export) sends the written rows, the chart and a picture of the fabric by message or email.</p>
       <p><b>Charts</b> (at the top of the Lens) photographs a chart, printed or on a screen. Lay it flat in good light and fit all of it in the frame; the grid it finds is drawn over the picture, and when it has read the same squares three times it takes the picture by itself (or press the round button). The lightning button turns on the phone's light. If it says <i>move back</i> or <i>come closer</i>, the chart goes past the frame or is too small to read.</p>
       <h3>From a photo</h3>
       <p><b>From a photo</b> (or <i>Start from a photo</i> under New) takes or opens a photo and shows eight ideas at once: shapes, detail, outline, simple, mirrored, kaleidoscope and two border repeats. Each is already crochetable. Tap the photo to choose the middle, slide for more or fewer stitches, try the photo's own colours, then <b>Make the pattern</b> — or <b>Fine-tune</b> to paint on it in the picture studio.</p>
@@ -586,6 +609,6 @@
     <p class="gate-note">This computer will remember it.</p>
   </form>
 </div>
-<script type="module" src="js/gate.js?v=15"></script>
+<script type="module" src="js/gate.js?v=20"></script>
 </body>
 </html>

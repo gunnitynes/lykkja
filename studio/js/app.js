@@ -4,11 +4,11 @@ import { drawEditor, hit, geometry } from './chart.js';
 import { drawFabric, thumb, columns } from './fabric.js';
 import { drawPolyEditor, polyEditorHit, polyBox, drawPolyFabric, polyFabricHit, polyThumb, cellCentres } from './poly.js';
 import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes, proofread, lengthPlan } from './written.js';
-import * as EX from './export.js';
+import * as EX from './export.js?v=2';
 import * as DB from './store.js';
 import { initStudio } from './studio.js';
 import { initPhoto } from './photo.js';
-import { initLens } from './lens.js?v=11';
+import { initLens } from './lens.js?v=15';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1377,6 +1377,14 @@ $('#xFabricPNG').onclick = () => {
   const a = document.createElement('a'); a.href = fabricURL(); a.download = `${EX.safeName(S.p.name)}_fabric.png`; a.click();
 };
 $('#xCopy').onclick = async () => { await EX.copyRich(S.p); toast('Copied — paste it into Word'); };
+async function shareRecipe() {
+  toast('Getting the recipe ready…', 1500);
+  const how = await EX.shareRecipe(S.p, { title: S.p.name, fabricURL: poly() ? null : fabricURL() });
+  if (how === 'copied') toast('The recipe is copied (paste it in a message or email), and the chart picture is saved', 4200);
+  else if (how === 'saved') toast('The chart picture is saved', 2600);
+}
+$('#xShare').onclick = shareRecipe;
+$('#wShare').onclick = shareRecipe;
 $('#xTxt').onclick = () => EX.downloadText(S.p);
 $('#xProject').onclick = () => EX.downloadProject(S.p);
 
@@ -1405,9 +1413,14 @@ async function makeFromIdea(p, tune, idea) {
 }
 const photo = initPhoto({ getP: () => S.p, toast, make: makeFromIdea });
 const lensToast = (t, ms = 2000, act) => {
-  const el = $('#lnToast'); el.textContent = t; el.hidden = false;
+  // inside the Lens its own line; with the Lens closed (an idea arriving from
+  // the phone) the studio's
+  const el = $('#dlgLens').open ? $('#lnToast') : $('#toast');
+  if (el.id === 'toast') { clearTimeout(toastTimer); }
+  el.textContent = t; el.hidden = false;
   if (act) { const b = document.createElement('button'); b.textContent = act.label; b.onclick = () => { el.hidden = true; act.run(); }; el.append(b); }
   clearTimeout(lensToast.t); lensToast.t = setTimeout(() => (el.hidden = true), ms);
+  if (el.id === 'toast') toastTimer = lensToast.t;
 };
 const lens = initLens({ getP: () => S.p, toast: lensToast, make: makeFromIdea });
 $('#btnBook').onclick = () => lens.open('book');
