@@ -364,12 +364,12 @@ export function initLens({ getP, toast, make }) {
   function autoFit() {
     const F = T.fit, g = gauge();
     let r = null; try { r = S.readFabric(fitImage(), { rowRatio: g.st / g.rows }); } catch { r = null; }
-    if (r) { F.quad = r.quad; F.nc = r.nc; F.nr = r.nr; F.res = r; }
+    if (r) { F.quad = r.quad; F.nc = r.nc; F.nr = r.nr; F.res = r; fitTip('Each dot should sit on a stitch. Hold the photo to look closer'); }
     else {
       const W = F.cv.width, H = F.cv.height;
       F.quad = [[W * 0.12, H * 0.12], [W * 0.88, H * 0.12], [W * 0.88, H * 0.88], [W * 0.12, H * 0.88]];
       F.nc = 20; F.nr = 20; refit();
-      toast('Drag the four corners to the corners of your piece', 2600);
+      fitTip('Drag the four rings to the corners of your piece');
     }
     fitInfo();
   }
@@ -380,15 +380,54 @@ export function initLens({ getP, toast, make }) {
   }
   function fitInfo() {
     const F = T.fit, r = F.res;
-    $('#lnNc').textContent = F.nc; $('#lnNr').textContent = F.nr;
+    if (document.activeElement !== $('#lnNc')) $('#lnNc').value = F.nc;
+    if (document.activeElement !== $('#lnNr')) $('#lnNr').value = F.nr;
     $('#lnInfo').textContent = !r ? 'Only one colour found here: is it a mosaic piece?'
       : `${r.w} st × ${r.h} rows` + (r.edges[0] + r.edges[1] ? ` · edge stitch${r.edges[0] + r.edges[1] > 1 ? 'es' : ''} left out` : '');
     $('#lnFitUse').disabled = !r;
   }
+  const fitTip = (t) => { const el = $('#lnFitTip'); el.textContent = t || ''; };
   // the photo on the stage, cut to fit
   function fitBox() {
     const F = T.fit, sw = stage.clientWidth, sh = stage.clientHeight, k = Math.min(sw / F.cv.width, sh / F.cv.height);
     return { k, ox: (sw - F.cv.width * k) / 2, oy: (sh - F.cv.height * k) / 2, sw, sh };
+  }
+  // the photo, the grid and the dots; z = how much it is magnified (lines
+  // and dots stay their screen size, so the stitches show around them)
+  function fitScene(g, Bx, z, dragging) {
+    const F = T.fit;
+    g.drawImage(F.cv, Bx.ox, Bx.oy, F.cv.width * Bx.k, F.cv.height * Bx.k);
+    const to = ([x, y]) => [Bx.ox + x * Bx.k, Bx.oy + y * Bx.k];
+    const H = S.homography(F.quad), at = (u, v) => to(H(u, v));
+    g.lineWidth = 1 / z; g.strokeStyle = 'rgba(255,255,255,.75)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 2;
+    const line = (f) => { g.beginPath(); for (let t = 0; t <= 1.0001; t += 0.05) { const [x, y] = f(t); t ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); };
+    for (let c = 0; c <= F.nc; c++) line(t => at(c / F.nc, t));
+    for (let r = 0; r <= F.nr; r++) line(t => at(t, r / F.nr));
+    g.shadowBlur = 0;
+    // a dot on each stitch, in the colour it was read as (not while dragging)
+    const R = F.res;
+    if (R && !dragging && R.nc === F.nc && R.nr === F.nr) {
+      const [lef] = R.edges, cell = Math.hypot(...[0, 1].map(i => at(1 / F.nc, 0)[i] - at(0, 0)[i]));
+      const dot = z > 1 ? Math.max(1.2, Math.min(5, cell * z * 0.13)) / z : Math.max(1.5, Math.min(6, cell * 0.22));
+      for (let r = 0; r < F.nr; r++) for (let c = 0; c < R.w; c++) {
+        const v = R.want[(F.nr - 1 - r) * R.w + c], [x, y] = at((c + lef + 0.5) / F.nc, (r + 0.5) / F.nr);
+        g.fillStyle = R.cols[v]; g.strokeStyle = v ? '#fff' : '#111'; g.lineWidth = 1 / z;
+        g.beginPath(); g.arc(x, y, dot, 0, 7); g.fill(); g.stroke();
+      }
+    }
+    // the corners: rings on the photo, fine crosses in the magnifier
+    F.quad.forEach((q, i) => {
+      const [x, y] = to(q);
+      if (z > 1) {
+        const L = 9 / z; g.strokeStyle = '#37c6c0'; g.lineWidth = 2 / z;
+        g.beginPath(); g.moveTo(x - L, y); g.lineTo(x + L, y); g.moveTo(x, y - L); g.lineTo(x, y + L); g.stroke();
+        return;
+      }
+      const on = fdrag && fdrag.i === i;
+      g.fillStyle = on ? 'rgba(55,198,192,.45)' : 'rgba(55,198,192,.25)'; g.strokeStyle = '#37c6c0'; g.lineWidth = 3;
+      g.beginPath(); g.arc(x, y, on ? 18 : 14, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#37c6c0'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill();
+    });
   }
   function drawFit(dragging) {
     const F = T.fit; if (!F) return;
@@ -396,56 +435,101 @@ export function initLens({ getP, toast, make }) {
     if (fitCv.width !== Math.round(Bx.sw * dpr) || fitCv.height !== Math.round(Bx.sh * dpr)) { fitCv.width = Math.round(Bx.sw * dpr); fitCv.height = Math.round(Bx.sh * dpr); }
     const g = fitCv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Bx.sw, Bx.sh);
-    g.drawImage(F.cv, Bx.ox, Bx.oy, F.cv.width * Bx.k, F.cv.height * Bx.k);
-    const to = ([x, y]) => [Bx.ox + x * Bx.k, Bx.oy + y * Bx.k];
-    const H = S.homography(F.quad), at = (u, v) => to(H(u, v));
-    // the grid
-    g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.75)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 2;
-    const line = (f) => { g.beginPath(); for (let t = 0; t <= 1.0001; t += 0.05) { const [x, y] = f(t); t ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); };
-    for (let c = 0; c <= F.nc; c++) line(t => at(c / F.nc, t));
-    for (let r = 0; r <= F.nr; r++) line(t => at(t, r / F.nr));
-    g.shadowBlur = 0;
-    // a dot on each stitch, in the colour it was read as (not while dragging)
-    const R = F.res;
-    if (R && !dragging) {
-      const [lef] = R.edges, dot = Math.max(1.5, Math.min(6, Math.hypot(...[0, 1].map(i => at(1 / F.nc, 0)[i] - at(0, 0)[i])) * 0.22));
-      for (let r = 0; r < F.nr; r++) for (let c = 0; c < R.w; c++) {
-        const v = R.want[(F.nr - 1 - r) * R.w + c], [x, y] = at((c + lef + 0.5) / F.nc, (r + 0.5) / F.nr);
-        g.fillStyle = R.cols[v]; g.strokeStyle = v ? '#fff' : '#111'; g.lineWidth = 1;
-        g.beginPath(); g.arc(x, y, dot, 0, 7); g.fill(); g.stroke();
-      }
-    }
-    // the corner handles
-    for (const q of F.quad) {
-      const [x, y] = to(q);
-      g.fillStyle = 'rgba(55,198,192,.25)'; g.strokeStyle = '#37c6c0'; g.lineWidth = 3;
-      g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill(); g.stroke();
+    fitScene(g, Bx, 1, dragging);
+    // the magnifier: what is under the finger, three times bigger, a little
+    // above it (below it near the top), so the finger never hides it
+    if (loupe) {
+      const z = 3.2, R = Math.min(78, Bx.sw * 0.21), [px, py] = loupe.at;
+      const lx = clamp(loupe.fx, R + 6, Bx.sw - R - 6);
+      let ly = loupe.fy - R - 54; if (ly < R + 6) ly = Math.min(Bx.sh - R - 6, loupe.fy + R + 54);
+      g.save();
+      g.beginPath(); g.arc(lx, ly, R, 0, 7); g.closePath();
+      g.fillStyle = '#111'; g.fill(); g.clip();
+      g.translate(lx - px * z, ly - py * z); g.scale(z, z);
+      g.imageSmoothingQuality = 'high';
+      fitScene(g, Bx, z, dragging);
+      g.restore();
+      g.lineWidth = 3; g.strokeStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8;
+      g.beginPath(); g.arc(lx, ly, R, 0, 7); g.stroke(); g.shadowBlur = 0;
     }
   }
-  // dragging a corner (with the finger a little away from it, so it shows)
-  let fdrag = null;
+  // a finger on the photo: on a corner it moves the corner (from a little
+  // away, so it shows); anywhere else it looks closer
+  let fdrag = null, loupe = null;
+  const fitPt = e => { const r = fitCv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   fitCv.addEventListener('pointerdown', e => {
     const F = T.fit; if (!F) return;
-    const r = fitCv.getBoundingClientRect(), Bx = fitBox(), px = e.clientX - r.left, py = e.clientY - r.top;
-    let best = -1, bd = 44;
+    const Bx = fitBox(), [px, py] = fitPt(e);
+    let best = -1, bd = e.pointerType === 'mouse' ? 26 : 46;
     F.quad.forEach(([x, y], i) => { const d = Math.hypot(Bx.ox + x * Bx.k - px, Bx.oy + y * Bx.k - py); if (d < bd) { bd = d; best = i; } });
-    if (best < 0) return;
-    e.preventDefault(); fitCv.setPointerCapture(e.pointerId);
-    const [qx, qy] = F.quad[best];
-    fdrag = { i: best, dx: Bx.ox + qx * Bx.k - px, dy: Bx.oy + qy * Bx.k - py };
+    e.preventDefault(); try { fitCv.setPointerCapture(e.pointerId); } catch {}
+    fitTip('');
+    if (best >= 0) {
+      const [qx, qy] = F.quad[best];
+      fdrag = { i: best, dx: Bx.ox + qx * Bx.k - px, dy: Bx.oy + qy * Bx.k - py };
+      loupe = { at: [Bx.ox + qx * Bx.k, Bx.oy + qy * Bx.k], fx: px, fy: py };
+    } else loupe = { at: [px, py], fx: px, fy: py, look: true };
+    drawFit(!!fdrag);
   });
   fitCv.addEventListener('pointermove', e => {
-    if (!fdrag) return;
-    const F = T.fit, r = fitCv.getBoundingClientRect(), Bx = fitBox();
-    const x = (e.clientX - r.left + fdrag.dx - Bx.ox) / Bx.k, y = (e.clientY - r.top + fdrag.dy - Bx.oy) / Bx.k;
-    F.quad[fdrag.i] = [clamp(x, 0, F.cv.width), clamp(y, 0, F.cv.height)];
-    drawFit(true);
+    const F = T.fit; if (!F) return;
+    const Bx = fitBox(), [px, py] = fitPt(e);
+    if (fdrag) {
+      const x = (px + fdrag.dx - Bx.ox) / Bx.k, y = (py + fdrag.dy - Bx.oy) / Bx.k;
+      F.quad[fdrag.i] = [clamp(x, 0, F.cv.width), clamp(y, 0, F.cv.height)];
+      const [qx, qy] = F.quad[fdrag.i];
+      loupe = { at: [Bx.ox + qx * Bx.k, Bx.oy + qy * Bx.k], fx: px, fy: py };
+      drawFit(true);
+    } else if (loupe) { loupe = { at: [px, py], fx: px, fy: py, look: true }; drawFit(); }
+    else if (e.pointerType === 'mouse') {
+      let near = false;
+      F.quad.forEach(([x, y]) => { if (Math.hypot(Bx.ox + x * Bx.k - px, Bx.oy + y * Bx.k - py) < 26) near = true; });
+      fitCv.style.cursor = near ? 'grab' : 'zoom-in';
+    }
   });
-  const fdone = () => { if (!fdrag) return; fdrag = null; refit(); drawFit(); };
+  const fdone = () => {
+    const moved = !!fdrag;
+    fdrag = null; loupe = null;
+    if (moved) refit();
+    drawFit();
+  };
   fitCv.addEventListener('pointerup', fdone); fitCv.addEventListener('pointercancel', fdone);
-  const stepFit = (k, d) => { const F = T.fit; F[k] = Math.max(4, Math.min(200, F[k] + d)); refit(); drawFit(); };
-  $('#lnNcM').onclick = () => stepFit('nc', -1); $('#lnNcP').onclick = () => stepFit('nc', 1);
-  $('#lnNrM').onclick = () => stepFit('nr', -1); $('#lnNrP').onclick = () => stepFit('nr', 1);
+  // the counts: tap − / +, hold to run (the photo is read again on letting
+  // go), or type the number
+  const setCount = (k, v, read = true) => {
+    const F = T.fit; if (!F) return;
+    F[k] = clamp(Math.round(v) || F[k], 4, 200);
+    fitTip('');
+    if (read) { refit(); drawFit(); }
+    else { $(k === 'nc' ? '#lnNc' : '#lnNr').value = F[k]; drawFit(true); }
+  };
+  for (const [id, k, d] of [['#lnNcM', 'nc', -1], ['#lnNcP', 'nc', 1], ['#lnNrM', 'nr', -1], ['#lnNrP', 'nr', 1]]) {
+    const b = $(id); let tm = null, ran = false;
+    const stop = () => { if (tm == null) return; clearTimeout(tm); tm = null; if (ran) setCount(k, T.fit[k]); };
+    b.onpointerdown = e => {
+      if (e.button) return;
+      e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} ran = false;
+      setCount(k, T.fit[k] + d, false);
+      let n = 0;
+      const go = () => { ran = true; n++; setCount(k, T.fit[k] + d, false); tm = setTimeout(go, n > 8 ? 45 : 110); };
+      tm = setTimeout(go, 420);
+    };
+    b.onpointerup = () => { if (tm != null && !ran) { clearTimeout(tm); tm = null; setCount(k, T.fit[k]); } else stop(); };
+    b.onpointercancel = stop; b.onlostpointercapture = stop;
+    b.onclick = e => { if (e.detail === 0) setCount(k, T.fit[k] + d); };   // the keyboard
+  }
+  for (const [id, k] of [['#lnNc', 'nc'], ['#lnNr', 'nr']]) {
+    const inp = $(id);
+    inp.onfocus = () => inp.select();
+    inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 3); };
+    inp.onchange = () => { const v = parseInt(inp.value, 10); if (v >= 4) setCount(k, v); else inp.value = T.fit[k]; };
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); else if (e.key === 'Escape') { inp.value = T.fit[k]; inp.blur(); } };
+  }
+  $('#lnRefit').onclick = () => {
+    const F = T.fit; if (!F) return;
+    F.quad = null; autoFit(); drawFit();
+    toast(F.res ? 'Found again from the photo' : 'Nothing found: drag the corners to your piece', 2000);
+  };
   $('#lnTurn').onclick = () => {
     const F = T.fit, c = document.createElement('canvas'); c.width = F.cv.height; c.height = F.cv.width;
     const g = c.getContext('2d'); g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(F.cv, 0, 0);

@@ -14,7 +14,7 @@ async function fingerprint(pw) {
 function open() {
   document.getElementById('gate')?.remove();
   document.documentElement.classList.remove('locked');
-  import('./app.js?v=27');
+  import('./app.js?v=28');
 }
 if (localStorage.getItem(STORE) === KEY) open();
 else {
