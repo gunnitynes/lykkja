@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=12">
+<link rel="stylesheet" href="css/app.css?v=13">
 </head>
 <body>
 <header class="top">
@@ -24,10 +24,12 @@
   <div class="top-actions">
     <button id="btnUndo" class="icon" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
     <button id="btnRedo" class="icon" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
-    <button id="btnPhoto" class="ghost" title="Take or choose a photo and get pattern ideas from it">From a photo</button>
-    <button id="btnPicture" class="ghost" title="Develop a design from a picture, then make the chart">Picture studio</button>
-    <button id="btnBook" class="ghost" title="Ideas kept with the Lens">Sketchbook</button>
+    <button id="btnLib" class="ghost" title="All your patterns">Patterns</button>
+    <button id="btnPhoto" class="ghost idea" title="Take or choose a photo and get pattern ideas from it">From a photo</button>
+    <button id="btnPicture" class="ghost idea" title="Develop a design from a picture, then make the chart">Picture studio</button>
+    <button id="btnBook" class="ghost idea" title="Ideas kept with the Lens">Sketchbook</button>
     <button id="btnNew" class="ghost">New</button>
+    <button id="btnIdeas" class="ghost ideas" title="Make a pattern from a photo or your camera">Ideas <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
     <button id="btnInstall" class="install" title="Put Tinna on this computer: it gets its own icon and works without internet" hidden>Install Tinna</button>
     <a class="ghost" href="../edit/" title="Change the words on your website">Website</a>
     <button id="btnHelp" class="ghost" title="How it works">Help</button>
@@ -36,6 +38,7 @@
     <button id="btnStudioLogo" class="studio-logo" title="Lens: see things as crochet" aria-label="Lens"><svg viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#1f1d1a"/><rect x="13.0" y="3.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="15.5" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="5.5" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="20.5" y="8.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="10.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="10.5" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="10.5" width="2" height="2" fill="#37c6c0"/><rect x="3.0" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="13.0" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="15.5" y="13.0" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="23.0" y="13.0" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="15.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="15.5" width="2" height="2" fill="#f6f2ea"/><rect x="20.5" y="15.5" width="2" height="2" fill="#37c6c0"/><rect x="5.5" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="20.5" y="18.0" width="2" height="2" fill="#37c6c0"/><rect x="8.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="10.5" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="15.5" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="18.0" y="20.5" width="2" height="2" fill="#37c6c0"/><rect x="13.0" y="23.0" width="2" height="2" fill="#37c6c0"/></svg></button>
   </div>
 </header>
+<div class="nudge" id="nudge" hidden><span id="nudgeText"></span><button id="nudgeGo" class="sm primary">Back up now</button><button id="nudgeLater" class="sm">Later</button></div>
 
 <main class="work">
   <aside class="tools" id="tools">
@@ -81,7 +84,7 @@
     <div class="chart-scroll" id="chartScroll"><div id="chartSpacer"></div></div>
     <canvas id="chartCanvas"></canvas>
     <div class="status" id="status">
-      <span id="stHover">Point at the chart</span>
+      <span id="stHover">Point at the chart · click a row number for row options</span>
       <span class="grow"></span>
       <span id="stSel"></span>
       <button id="stIssues" class="issues-pill" hidden></button>
@@ -106,7 +109,7 @@
         <div class="seg" id="pvSide"><button data-v="front" class="on">Front</button><button data-v="back">Back</button></div>
         <label class="mini" id="pvRepsL">Repeats <input type="number" id="pvReps" min="1" max="40" value="3"></label>
         <label class="mini" id="pvTilesL">Chart × <input type="number" id="pvTiles" min="1" max="10" value="1"></label>
-        <input type="range" id="pvZoom" min="1" max="4" step="0.25" value="1" title="Zoom">
+        <label class="mini">Zoom <input type="range" id="pvZoom" min="1" max="4" step="0.25" value="1"></label>
       </div>
       <div class="fabric" id="fabricBox"><canvas id="fabric"></canvas></div>
       <p class="hint">The front shows the mosaic; the back is striped. Click the fabric to find that stitch in the chart.</p>
@@ -325,21 +328,6 @@
       <button id="xFabricPNG">Fabric picture PNG</button>
     </div>
   </section>
-  <section><h3>Tinna on your computer</h3>
-      <p>Press <b>Install Tinna</b> at the top (or the install icon at the right of the address bar in Edge or Chrome). Tinna gets its own icon on the desktop and in the Start menu and opens in its own window. It works without internet.</p>
-      <p>Your patterns are kept on this computer. Use <b>Back up everything</b> in “Your patterns” now and then, and keep the backup file somewhere safe, such as a USB stick or email.</p>
-      <p>When you're online, new versions arrive by themselves and open the next time you start Tinna.</p>
-    </section>
-  <section><h3>The Check tab</h3>
-      <p><b>Problems</b> are stitches that can't be crocheted as drawn. Most have a button that fixes them, and <b>Fix everything I can</b> fixes all of the mechanical ones at once (stacked DCs, DCs with nothing to go into, missing corner DCs).</p>
-      <p><b>Design notes</b> aren't mistakes. They point to places where a design is <i>almost</i> even: nearly mirror-symmetric, or a repeat or side that nearly matches the others. You choose which side is right.</p>
-      <p><b>Your written rows</b> counts the stitches in every row you rewrote yourself and compares them with the chart, so a typo like "5 SC" for "6 SC" is caught before the pattern goes out.</p>
-    </section>
-  <section><h3>Picture studio</h3>
-      <p>Start from a picture, from the chart you have, or from a blank page, and develop the design before any chart is made. Paint and fill in colour A or B, and set how dark counts as B, how big the picture is and where it sits (drag it with <b>Move pic</b>).</p>
-      <p><b>Clean up</b> removes small spots, smooths ragged edges, thickens one-stitch lines and makes B bolder or thinner. <b>Mirror &amp; repeat</b> keeps the design even: left↔right, top↕bottom, a repeat every N stitches, and for squares and stars the same on every side or each side mirrored. Painting follows the mirrors as you go, and <b>Make the design match</b> copies the half you keep onto the rest.</p>
-      <p>See it three ways: <b>Design</b>, <b>As crocheted</b> (what mosaic can really make; red dots mark what will be simplified) and <b>Fabric</b>. Nothing changes in your pattern until you press <b>Make the chart</b>, and that one step can be undone too.</p>
-    </section>
     <section>
     <h3>Written rows &amp; project</h3>
     <div class="btnrow">
@@ -506,6 +494,7 @@
 
 <dialog id="dlgHelp" class="dlg wide">
   <header><h2>How Tinna works</h2><button class="close" data-close>×</button></header>
+  <p class="help-top"><button id="helpWelcome" class="sm">Show the welcome screen</button></p>
   <div class="help">
     <div>
       <h3>The chart</h3>
@@ -528,7 +517,19 @@
       <h3>Squares &amp; stars</h3>
       <p>Choose <b>New → Square</b> or <b>Hexagon / star</b>. The chart is drawn like your diagrams: every round is one ring, round 1 (T) goes into the magic loop, each corner box is the chain space, and the pink box is the first stitch of the round, where you join. Draw on one side and every side follows (turn off <b>Repeats</b> to draw one side alone). The written rounds come out as “Rnd. 4. CH 1, 1 DC, 3 SC, 2 CH, [3 SC, 1 DC, 1 SC, 1 DC, 3 SC, 2 CH] x 3, …”. Change sides, rounds and where the round starts in the <b>Pattern</b> tab. <b>Hide the corners</b> there makes Sirius-style corners (2 DC into the next ST, 2 CH, 2 DC into the next ST, and no corner chains in the rounds between). Right-click a round to choose its corners and how it joins.</p>
       <h3>Rows</h3>
-      <p>Right-click a row number to insert, duplicate or delete rows. Click the colour letter to change the yarn for that row.</p>
+      <p>Click a row number (or right-click anywhere in a row) to insert, duplicate or delete rows, or to draw a thick line. Click the colour letter to change the yarn for that row.</p>
+      <h3>Tinna on your computer</h3>
+      <p>Press <b>Install Tinna</b> at the top (or the install icon at the right of the address bar in Edge or Chrome). Tinna gets its own icon on the desktop and in the Start menu and opens in its own window. It works without internet.</p>
+      <p>Your patterns are kept on this computer. Use <b>Back up everything</b> in “Your patterns” now and then, and keep the backup file somewhere safe, such as a USB stick or email.</p>
+      <p>When you're online, new versions arrive by themselves and open the next time you start Tinna.</p>
+      <h3>The Check tab</h3>
+      <p><b>Problems</b> are stitches that can't be crocheted as drawn. Most have a button that fixes them, and <b>Fix everything I can</b> fixes all of the mechanical ones at once (stacked DCs, DCs with nothing to go into, missing corner DCs).</p>
+      <p><b>Design notes</b> aren't mistakes. They point to places where a design is <i>almost</i> even: nearly mirror-symmetric, or a repeat or side that nearly matches the others. You choose which side is right.</p>
+      <p><b>Your written rows</b> counts the stitches in every row you rewrote yourself and compares them with the chart, so a typo like "5 SC" for "6 SC" is caught before the pattern goes out.</p>
+      <h3>Picture studio</h3>
+      <p>Start from a picture, from the chart you have, or from a blank page, and develop the design before any chart is made. Paint and fill in colour A or B, and set how dark counts as B, how big the picture is and where it sits (drag it with <b>Move pic</b>).</p>
+      <p><b>Clean up</b> removes small spots, smooths ragged edges, thickens one-stitch lines and makes B bolder or thinner. <b>Mirror &amp; repeat</b> keeps the design even: left↔right, top↕bottom, a repeat every N stitches, and for squares and stars the same on every side or each side mirrored. Painting follows the mirrors as you go, and <b>Make the design match</b> copies the half you keep onto the rest.</p>
+      <p>See it three ways: <b>Design</b>, <b>As crocheted</b> (what mosaic can really make; red dots mark what will be simplified) and <b>Fabric</b>. Nothing changes in your pattern until you press <b>Make the chart</b>, and that one step can be undone too.</p>
       <h3>Keys</h3>
       <table class="keys">
         <tr><td>X</td><td>draw DCs</td><td>1–6</td><td>slants</td></tr>
@@ -544,6 +545,23 @@
   </div>
 </dialog>
 
+<dialog id="dlgWelcome" class="dlg welcome">
+  <header><h2>Welcome to your studio</h2><button class="close" data-close>×</button></header>
+  <p class="wl-lead">Draw mosaic charts, and Tinna writes the rows in your own wording. Everything is saved by itself.</p>
+  <div class="wl-cards">
+    <button data-w="new"><span class="wl-ic"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span><b>Start a new pattern</b><small>Choose the size, then paint your design. The DCs are placed for you.</small></span></button>
+    <button data-w="photo"><span class="wl-ic"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg></span><span><b>From a photo</b><small>A leaf, a tile, a window: get eight crochetable ideas.</small></span></button>
+    <button data-w="lens"><span class="wl-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span><span><b>The Lens</b><small>Point the camera at anything and see it as crochet, live.</small></span></button>
+    <button data-w="lib"><span class="wl-ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></span><span><b>Your patterns</b><small>Open something you have started.</small></span></button>
+    <button data-w="sample"><span class="wl-ic"><svg viewBox="0 0 24 24"><path d="m12 3 9 9-9 9-9-9z"/></svg></span><span><b>Look around in the sample</b><small>A finished diamond chart to try things on.</small></span></button>
+  </div>
+  <ol class="wl-how">
+    <li><b>Paint the look.</b> With <i>Look</i> and <i>Fill</i>, paint in colour A or B. The DCs are placed for you.</li>
+    <li><b>See it crocheted.</b> <i>Preview</i> shows the fabric; <i>Check</i> finds anything that can't be worked.</li>
+    <li><b>Share it.</b> <i>Export</i> makes pattern pages with the chart and the written rows.</li>
+  </ol>
+  <footer class="wl-foot"><span class="hint">You can open this again from Help.</span></footer>
+</dialog>
 <div class="toast" id="toast" hidden></div>
 <div id="gate" class="gate" hidden>
   <form id="gateForm" class="gate-box" autocomplete="off">
@@ -556,6 +574,6 @@
     <p class="gate-note">This computer will remember it.</p>
   </form>
 </div>
-<script type="module" src="js/gate.js"></script>
+<script type="module" src="js/gate.js?v=2"></script>
 </body>
 </html>

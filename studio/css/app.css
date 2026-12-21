@@ -577,3 +577,37 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
   .ln-grid { grid-template-columns: repeat(2, 1fr); }
 }
 .lens.chart #lnStyles, .lens.chart #lnLayouts, .lens.chart .ln-step { display: none; }
+
+/* ---------- calmer header, welcome, backup nudge ---------- */
+.top-actions .idea { display: none; }
+.ideas .chev { width: 14px; height: 14px; margin: 0 -2px 0 2px; vertical-align: -2px; }
+.menu .rich { align-items: flex-start; flex-direction: column; gap: 1px; padding: 8px 10px; max-width: 290px; }
+.menu .rich b { font-weight: 600; }
+.menu .rich small { color: var(--ink3); font-size: 12px; line-height: 1.35; }
+.nudge { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: #fff4d6; border-bottom: 1px solid #ecd9a4; font-size: 13px; }
+.nudge span { flex: 1; }
+.help-top { margin: 0; padding: 0 20px 4px; }
+.welcome { width: min(640px, 94vw); }
+.welcome .wl-lead { margin: 0; padding: 0 20px 14px; color: var(--ink2); font-size: 15px; }
+.wl-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 20px; }
+.wl-cards button { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px; border-radius: 12px; background: var(--card); }
+.wl-cards button:hover { border-color: var(--ink); }
+.wl-cards button:first-child { grid-column: 1 / -1; background: var(--ink); color: #fff; border-color: var(--ink); }
+.wl-cards button:first-child small { color: #d8d4de; }
+.wl-cards button:first-child .wl-ic { background: rgba(255,255,255,.14); }
+.wl-cards b { display: block; font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+.wl-cards small { display: block; color: var(--ink2); font-size: 13px; line-height: 1.4; }
+.wl-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); }
+.wl-ic svg { width: 20px; height: 20px; }
+.wl-how { margin: 18px 20px 0; padding: 14px 18px 14px 36px; background: var(--paper2); border-radius: 12px; color: var(--ink2); font-size: 13.5px; }
+.wl-how li { margin: 3px 0; }
+.wl-how b { color: var(--ink); }
+.wl-foot { padding: 12px 20px 18px; }
+@media (max-width: 760px) {
+  .wl-cards { grid-template-columns: 1fr; }
+  .welcome { max-height: 92dvh; }
+  .nudge { padding: 8px 10px; flex-wrap: wrap; }
+  .nudge span { flex-basis: 100%; }
+  /* a soft edge says the tool strip scrolls */
+  .tools { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+}

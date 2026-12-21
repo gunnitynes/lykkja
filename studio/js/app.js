@@ -303,7 +303,8 @@ function chartDown(e) {
   if (h.r < 0 || h.r >= S.p.h) return;
   if (poly() && S.tool === 'select') { showTip('Select & copy works on flat charts. In a shape, Link draws every side at once and Mirror both halves of a side.'); return; }
   if (h.zone === 'letter') { openYarnMenu(h.r, e.clientX, e.clientY); return; }
-  if (h.zone === 'left' || h.zone === 'right') { setRow(h.r, true); return; }
+  if (h.zone === 'right') { openRowMenu(h.r, e.clientX, e.clientY); return; } // the row number: the row's options
+  if (h.zone === 'left') { setRow(h.r, true); return; }
   if (h.zone !== 'cell' || !h.inside) return;
   e.preventDefault();
   const p = S.p;
@@ -407,7 +408,7 @@ function touchUp(e, cancel) {
 }
 scroll.addEventListener('pointerup', e => { touchUp(e); endStroke(); });
 scroll.addEventListener('pointercancel', e => { touchUp(e, true); endStroke(); });
-scroll.addEventListener('pointerleave', () => { if (!stroke && S.hover) { S.hover = null; draw(); $('#stHover').textContent = 'Point at the chart'; } });
+scroll.addEventListener('pointerleave', () => { if (!stroke && S.hover) { S.hover = null; draw(); $('#stHover').textContent = 'Point at the chart · click a row number for row options'; } });
 
 scroll.addEventListener('wheel', e => {
   if (!(e.ctrlKey || e.metaKey)) return;
@@ -507,7 +508,8 @@ function flipGhost() {
 // ---------------- row menu ----------------
 const menu = $('#menu');
 function closeMenu() { menu.hidden = true; }
-document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
+// (the chart closes or opens the menu itself, so its own clicks are left alone here)
+document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && !scroll.contains(e.target) && !e.target.closest('#btnIdeas')) closeMenu(); });
 function showMenu(html, x, y) {
   menu.innerHTML = html; menu.hidden = false;
   const r = menu.getBoundingClientRect();
@@ -1159,7 +1161,7 @@ async function renderLibrary() {
       <div class="acts"><button data-a="open">Open</button><button data-a="dup">Copy</button><button data-a="file">File</button><button data-a="del" class="del">Delete</button></div>
     </div>`).join('') || '<p class="hint">No patterns yet.</p>';
 }
-$('#btnLibrary').onclick = async () => { await saveNow(); await renderLibrary(); $('#dlgLibrary').showModal(); };
+$('#btnLibrary').onclick = async () => { await saveNow(); await renderLibrary(); backupNote(); $('#dlgLibrary').showModal(); };
 $('#libGrid').addEventListener('click', async e => {
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
   const id = e.target.closest('.card').dataset.id;
@@ -1191,6 +1193,9 @@ $('#libBackup').onclick = async () => {
   a.href = URL.createObjectURL(blob);
   a.download = `tinna-backup-${new Date().toISOString().slice(0, 10)}.lykkja`;
   a.click();
+  localStorage.setItem('lykkja.backup', Date.now());
+  backupNote();
+  toast('Backup saved in your Downloads. Keep a copy somewhere safe, such as email or a USB stick.', 6000);
 };
 $('#fileOpen').addEventListener('change', async e => {
   let opened = null, n = 0;
@@ -1341,6 +1346,64 @@ function openPicture(file) { studio.open(file); }
 
 // ---------------- misc ----------------
 $('#btnHelp').onclick = () => $('#dlgHelp').showModal();
+$('#btnLib').onclick = () => $('#btnLibrary').click();
+
+// the picture tools, gathered in one menu that says what each one does
+$('#btnIdeas').addEventListener('click', e => {
+  if (!menu.hidden && menu.querySelector('[data-idea]')) { closeMenu(); return; }
+  const r = e.currentTarget.getBoundingClientRect();
+  const ideas = [
+    ['lens', 'The Lens', 'Point the camera at anything and see it as crochet, live'],
+    ['photo', 'From a photo', 'Eight crochetable ideas from one photo'],
+    ['book', 'Sketchbook', 'The ideas you kept with the Lens'],
+    ['picture', 'Picture studio', 'Paint and clean up a design before the chart is made'],
+  ];
+  showMenu(ideas.map(([k, t, d]) => `<button class="rich" data-idea="${k}"><b>${t}</b><small>${d}</small></button>`).join(''), r.left, r.bottom + 6);
+  menu.querySelectorAll('[data-idea]').forEach(b => b.addEventListener('click', () => {
+    closeMenu();
+    ({ lens: () => lens.open('live'), photo: () => photo.open(), book: () => lens.open('book'), picture: () => studio.open() })[b.dataset.idea]();
+  }));
+});
+
+// ---------------- welcome ----------------
+const welcome = $('#dlgWelcome');
+function showWelcome() { welcome.showModal(); }
+$('#helpWelcome').onclick = () => { $('#dlgHelp').close(); showWelcome(); };
+$$('#dlgWelcome [data-w]').forEach(b => b.addEventListener('click', async () => {
+  welcome.close();
+  const w = b.dataset.w;
+  if (w === 'new') openNewDialog();
+  else if (w === 'photo') photo.open();
+  else if (w === 'lens') lens.open('live');
+  else if (w === 'lib') $('#btnLibrary').click();
+  else if (w === 'sample') { // the sample she already has, or a fresh one
+    const rec = (await DB.all()).find(r => r.name === 'Sampler — diamonds');
+    if (rec && rec.id !== S.p.id) openProject(M.fromJSON(rec.data));
+    else if (!rec) { openProject(demoProject()); saveNow(); }
+    zoomFit();
+  }
+}));
+welcome.addEventListener('close', () => localStorage.setItem('lykkja.welcomed', '1'));
+
+// ---------------- backups ----------------
+// Patterns live only in this browser. Now and then, a gentle reminder to keep a copy elsewhere.
+const DAY = 864e5;
+const lastBackup = () => +localStorage.getItem('lykkja.backup') || 0;
+if (!localStorage.getItem('lykkja.since')) localStorage.setItem('lykkja.since', Date.now());
+async function backupNote() {
+  const b = lastBackup();
+  $('#libNote').textContent = `Patterns are kept in this browser on this computer. ${b ? `Last backup: ${new Date(b).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.` : 'Not backed up yet.'}`;
+  const recs = await DB.all();
+  const from = Math.max(b, +localStorage.getItem('lykkja.since'), +localStorage.getItem('lykkja.later') || 0);
+  const work = recs.filter(r => r.modified > b && r.name !== 'Sampler — diamonds');
+  const due = Date.now() - from > 14 * DAY && work.length > 0;
+  $('#nudge').hidden = !due;
+  if (due) $('#nudgeText').textContent = b
+    ? `Your last backup was ${Math.round((Date.now() - b) / DAY)} days ago, and ${work.length === 1 ? 'a pattern has' : `${work.length} patterns have`} changed since. A backup file keeps them safe if this computer is lost.`
+    : 'Your patterns are only in this browser. A backup file keeps them safe if this computer is lost.';
+}
+$('#nudgeGo').onclick = () => $('#libBackup').click();
+$('#nudgeLater').onclick = () => { localStorage.setItem('lykkja.later', Date.now() - 7 * DAY); $('#nudge').hidden = true; };
 $$('[data-close]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); b.closest('dialog').close(); }));
 $$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 
@@ -1405,6 +1468,8 @@ async function boot() {
   setTool('x');
   $('#tip').hidden = true;
   saveNow();
+  if (!localStorage.getItem('lykkja.welcomed')) showWelcome();
+  backupNote();
 }
 boot();
 
@@ -1454,7 +1519,7 @@ showView('chart');
 // the buttons that do not fit the header go in the ⋯ menu
 $('#btnMore').addEventListener('click', e => {
   const phone = matchMedia('(max-width: 760px)').matches;
-  const items = (phone ? [$('#btnExport')] : []).concat([...$$('.top-actions .ghost')].filter(b => !(phone && b.id === 'btnPicture')),
+  const items = (phone ? [$('#btnExport')] : []).concat([...$$('.top-actions .ghost')].filter(b => b.id !== 'btnIdeas' && !(phone && b.id === 'btnPicture')),
     $('#btnInstall').hidden ? [] : [$('#btnInstall')]);
   const r = e.currentTarget.getBoundingClientRect();
   showMenu(items.map((b, i) => `<button data-more="${i}">${esc(b.textContent.trim())}</button>`).join(''), r.right - 210, r.bottom + 6);
