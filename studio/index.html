@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=14">
+<link rel="stylesheet" href="css/app.css?v=15">
 </head>
 <body>
 <header class="top">
@@ -386,8 +386,8 @@
     <div class="ln-chips" id="lnStyles"></div>
     <div class="ln-chips" id="lnLayouts"></div>
     <div class="ln-row">
-      <span class="ln-step"><button id="lnWm" aria-label="Fewer stitches">−</button><span><b id="lnWv">40</b> st</span><button id="lnWp" aria-label="More stitches">+</button></span>
-      <span class="ln-seg" id="lnCol"><button data-v="mine">My yarns</button><button data-v="photo">Photo’s</button></span>
+      <span class="ln-step" title="How many stitches wide"><button id="lnWm" aria-label="Fewer stitches">−</button><span><b id="lnWv">40</b> st</span><button id="lnWp" aria-label="More stitches">+</button></span>
+      <span class="ln-seg" id="lnCol"><button data-v="mine">My yarns</button><button data-v="photo">Photo colours</button></span>
       <button id="lnSwap" class="ln-ic" title="Swap the two colours" aria-label="Swap colours"><svg viewBox="0 0 24 24"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 12 4 4-4 4"/><path d="M21 16H7"/></svg></button>
     </div>
     <div class="ln-shoot only-live">
@@ -405,6 +405,7 @@
     <div class="ln-grid" id="lnGrid"></div>
     <footer class="ln-bookfoot"><button id="lnOpenPack">Open ideas file</button><button id="lnSend" class="primary">Send to computer</button></footer>
   </div>
+  <div class="ln-coach" id="lnCoach" hidden><p id="lnCoachText"></p><button id="lnCoachOk">Got it</button></div>
   <div class="ln-toast" id="lnToast" hidden></div>
   <input type="file" id="lnFile" accept="image/*" hidden>
   <input type="file" id="lnPack" accept=".json,application/json" hidden>
@@ -578,6 +579,6 @@
     <p class="gate-note">This computer will remember it.</p>
   </form>
 </div>
-<script type="module" src="js/gate.js?v=3"></script>
+<script type="module" src="js/gate.js?v=6"></script>
 </body>
 </html>

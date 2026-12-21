@@ -8,7 +8,7 @@ import * as EX from './export.js';
 import * as DB from './store.js';
 import { initStudio } from './studio.js';
 import { initPhoto } from './photo.js';
-import { initLens } from './lens.js';
+import { initLens } from './lens.js?v=3';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -156,7 +156,8 @@ function setTool(t) {
   S.tool = t;
   if (t !== 'select') { S.sel = null; S.ghost = null; }
   $$('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
-  const tip = { paint: `Paint the look: click where colour ${brushLetter()} should show — the DCs are placed for you`, fill: `Fill an area with colour ${brushLetter()}`, fp: 'Click a DC to switch: automatic → FPDC → DC', select: 'Drag to select. Ctrl+C copy · Ctrl+V paste · H flip · Delete clear' }[t];
+  const touch = matchMedia('(max-width: 760px)').matches, click = touch ? 'tap' : 'click', Click = touch ? 'Tap' : 'Click';
+  const tip = { paint: `Paint the look: ${click} where colour ${brushLetter()} should show. The DCs are placed for you`, fill: `Fill an area with colour ${brushLetter()}`, fp: `${Click} a DC to switch: automatic → FPDC → DC`, select: touch ? 'Drag to select. Copy, paste and flip work with the keyboard on a computer' : 'Drag to select. Ctrl+C copy · Ctrl+V paste · H flip · Delete clear' }[t];
   showTip(tip);
   draw();
 }

@@ -95,8 +95,24 @@ export function initLens({ getP, toast, make }) {
   const mine = () => { const p = getP(); return [p?.yarns?.[0]?.hex || '#f4efe6', p?.yarns?.[1]?.hex || '#1aa6b7']; };
 
   // chips
-  $('#lnStyles').innerHTML = S.STYLES.map(s => `<button data-v="${s.id}" title="${s.note}">${s.name}</button>`).join('');
-  $('#lnLayouts').innerHTML = S.LAYOUTS.map(s => `<button data-v="${s.id}">${s.name}</button>`).join('');
+  $('#lnStyles').innerHTML = S.STYLES.map(s => `<button data-v="${s.id}" title="${s.note}"><canvas class="ln-mini"></canvas><span>${s.name}</span></button>`).join('');
+  $('#lnLayouts').innerHTML = S.LAYOUTS.map(s => `<button data-v="${s.id}"><canvas class="ln-mini"></canvas><span>${s.name}</span></button>`).join('');
+  // each choice shows this picture made that way, so she can see before she taps
+  let miniT = 0;
+  function minis(force) {
+    if (!T.mask || (!force && performance.now() - miniT < 700)) return;
+    miniT = performance.now();
+    const { mask, gw, gh } = T.mask, c = cols();
+    const one = (cv, d) => {
+      cv.width = d.w; cv.height = d.h;
+      const g = cv.getContext('2d'), im = g.createImageData(d.w, d.h);
+      const rgb = c.map(h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
+      for (let i = 0; i < d.w * d.h; i++) { const k = rgb[d.want[i] ? 1 : 0]; im.data.set([k[0], k[1], k[2], 255], i * 4); }
+      g.putImageData(im, 0, 0);
+    };
+    $$('#lnStyles button').forEach(b => one(b.querySelector('canvas'), S.design(mask, gw, gh, { styleId: b.dataset.v, layout: T.layout })));
+    $$('#lnLayouts button').forEach(b => one(b.querySelector('canvas'), S.design(mask, gw, gh, { styleId: T.styleId, layout: b.dataset.v })));
+  }
   function chips() {
     $$('#lnStyles button').forEach(b => b.classList.toggle('on', b.dataset.v === T.styleId));
     $$('#lnLayouts button').forEach(b => b.classList.toggle('on', b.dataset.v === T.layout));
@@ -107,6 +123,18 @@ export function initLens({ getP, toast, make }) {
   $('#lnLayouts').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { T.layout = b.dataset.v; chips(); redraw(); } });
   $$('#lnCol button').forEach(b => b.onclick = () => { T.colours = b.dataset.v; chips(); redraw(); });
   $('#lnSwap').onclick = () => { T.swap = !T.swap; redraw(); };
+
+  // a word the first time she sees each part of the Lens
+  const COACH = {
+    live: 'Point at one thing on a plain background: a leaf, a key, a cup. The picture shows it as crochet. Press the round button to keep it.',
+    seed: 'Try the looks and layouts underneath. Circle it picks out just one thing. Keep saves the idea in your sketchbook; Make the pattern opens it as a chart.',
+  };
+  function coach(v) {
+    const k = `lykkja.lens.${v}`;
+    if (!COACH[v] || localStorage.getItem(k)) { $('#lnCoach').hidden = true; return; }
+    $('#lnCoachText').textContent = COACH[v]; $('#lnCoach').hidden = false; $('#lnCoach').dataset.k = k;
+  }
+  $('#lnCoachOk').onclick = () => { localStorage.setItem($('#lnCoach').dataset.k, '1'); $('#lnCoach').hidden = true; };
   const stepW = k => { T.w = Math.max(16, Math.min(100, T.w + k)); T.prevD = null; chips(); redraw(); };
   $('#lnWm').onclick = () => stepW(-4); $('#lnWp').onclick = () => stepW(4);
 
@@ -143,7 +171,9 @@ export function initLens({ getP, toast, make }) {
     const d = S.design(sub.mask, gw, gh, { styleId: T.styleId, layout: T.layout });
     const cr = S.crochetable(d.want, d.w, d.h);
     T.res = { d, cr, empty: !sub.mask.some(v => v) };
+    T.mask = { mask: sub.mask, gw, gh };
     paint();
+    minis(!steady);
   }
   function cols() {
     const c = T.colours === 'photo' && T.bg ? S.pickColours(T.bg, T.fg) : mine();
@@ -213,7 +243,7 @@ export function initLens({ getP, toast, make }) {
     if (v === 'live') { T.seed = null; T.res = null; fab.width = 0; liveAsp(); camOn(); }
     else camOff();
     if (v === 'book') renderBook();
-    chips(); countBook();
+    chips(); countBook(); coach(v);
   }
   $('#lnClose').onclick = () => dlg.close();
   dlg.addEventListener('close', () => { camOff(); });
@@ -268,6 +298,8 @@ export function initLens({ getP, toast, make }) {
     if (!T.seed) return;
     dlg.classList.toggle('chart', !!(T.seed.chart && !T.seed.asPicture));
     if (T.seed.chart && !T.seed.asPicture) { chartRun(); return; }
+    $('#lnRetake').textContent = T.seed.saved ? 'Back' : 'Retake';
+    $('#lnKeep').textContent = T.seed.saved ? 'Save changes' : 'Keep';
     const L = T.seed.lasso, STILL_W = still.width, STILL_H = still.height;
     ASP = still.width / still.height;
     if (!L) compute(still, STILL_W, STILL_H, null, false);
@@ -316,12 +348,12 @@ export function initLens({ getP, toast, make }) {
     if (!chart) stillFrom(img, img.width, img.height);
     openSeed({ id: null, t: Date.now(), name: '', lasso: null, saved: false, chart });
   });
-  $('#lnRetake').onclick = () => setView('live');
+  $('#lnRetake').onclick = () => setView(T.seed?.saved ? 'book' : 'live');
 
   // circling the thing with a finger
   function startCircle() {
     stage.classList.add('photo-big', 'drawing'); T.drawing = null;
-    $('#lnInfo').textContent = 'Draw a loop round the thing you want';
+    $('#lnInfo').textContent = 'With your finger, draw a loop round the thing you want';
     paint(); drawInset();
   }
   $('#lnCircle').onclick = () => {
