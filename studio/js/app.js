@@ -8,7 +8,7 @@ import * as EX from './export.js';
 import * as DB from './store.js';
 import { initStudio } from './studio.js';
 import { initPhoto } from './photo.js';
-import { initLens } from './lens.js?v=9';
+import { initLens } from './lens.js?v=11';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1404,8 +1404,9 @@ async function makeFromIdea(p, tune, idea) {
   else toast(p.simplified ? `${p.w} st × ${p.h} rows. ${p.simplified} stitch${p.simplified > 1 ? 'es were' : ' was'} simplified so every DC can be worked.` : `${p.w} st × ${p.h} rows — every DC can be worked.`, 3600);
 }
 const photo = initPhoto({ getP: () => S.p, toast, make: makeFromIdea });
-const lensToast = (t, ms = 2000) => {
+const lensToast = (t, ms = 2000, act) => {
   const el = $('#lnToast'); el.textContent = t; el.hidden = false;
+  if (act) { const b = document.createElement('button'); b.textContent = act.label; b.onclick = () => { el.hidden = true; act.run(); }; el.append(b); }
   clearTimeout(lensToast.t); lensToast.t = setTimeout(() => (el.hidden = true), ms);
 };
 const lens = initLens({ getP: () => S.p, toast: lensToast, make: makeFromIdea });

@@ -130,6 +130,7 @@ export function initLens({ getP, toast, make }) {
   const COACH = {
     live: 'Point at one thing on a plain background: a leaf, a key, a cup. The picture shows it as crochet. Press the round button to keep it.',
     charts: 'Lay the chart flat in good light and fit all of it inside the frame. When the squares are found, the Lens takes the picture by itself.',
+    book: `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} an idea to change it. The ⋯ button on each one makes the pattern straight away, renames it or deletes it.`,
     seed: 'Try the looks and layouts underneath. Circle it picks out just one thing. Keep saves the idea in your sketchbook; Make the pattern opens it as a chart.',
   };
   function coach(v) {
@@ -558,32 +559,108 @@ export function initLens({ getP, toast, make }) {
     make(p, false, { title: name || (T.res.chart ? 'Chart from a photo' : `${S.STYLES.find(s => s.id === T.styleId).name} idea`) });
   };
   $('#lnDel').onclick = async () => {
-    if (!T.seed?.id || !confirm('Delete this idea from the sketchbook?')) return;
-    await seeds.del(T.seed.id); toast('Deleted', 1200); setView('book');
+    if (!T.seed?.id) return;
+    const rec = (await seeds.all()).find(x => x.id === T.seed.id); if (!rec) return;
+    delIdea(rec, () => setView('book'));
   };
 
   // ----- the sketchbook
+  const touch = matchMedia('(pointer: coarse)').matches;
   async function countBook() { const n = (await seeds.all()).length; $('#lnCount').textContent = n ? n : ''; }
+  const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  function dayLabel(t) {
+    const now = new Date(), d = new Date(t), y = new Date(now); y.setDate(now.getDate() - 1);
+    if (dayKey(t) === dayKey(now)) return 'Today';
+    if (dayKey(t) === dayKey(y)) return 'Yesterday';
+    if (now - d < 6 * 864e5) return d.toLocaleDateString(undefined, { weekday: 'long' });
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  }
+  const ideaTitle = s => s.name || (s.chart && !s.asPicture ? 'Chart' : `${S.STYLES.find(x => x.id === s.styleId)?.name || 'New'} idea`);
+  const ideaSub = s => s.chart && !s.asPicture ? `${s.thumb.w} × ${s.thumb.h}`
+    : `${s.thumb.w} st`;
+  let bookList = [];
   async function renderBook() {
-    const list = await seeds.all();
-    $('#lnBookEmpty').hidden = list.length > 0;
+    const list = bookList = await seeds.all();
+    const empty = !list.length;
+    $('#lnBookEmpty').hidden = !empty;
+    $('#lnSend').hidden = empty;
+    $('#lnBookHint').textContent = empty
+      ? (touch ? 'Ideas sent from another device can be added with the button below.' : 'Kept ideas on the phone? There, open the Sketchbook and press Send to computer, then choose the file with the button below.')
+      : touch ? 'Your ideas stay on this phone. Send to computer makes one file of them all, to AirDrop or email to yourself.'
+      : 'To bring ideas from the phone: Send to computer there, then Add from a file here.';
+    closeMenu();
     const grid = $('#lnGrid');
-    grid.innerHTML = list.map((s, i) => `<button class="ln-card" data-i="${i}"><span class="ln-th"><canvas></canvas></span><b>${esc(s.name || new Date(s.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</b><small>${esc(S.STYLES.find(x => x.id === s.styleId)?.name || '')} · ${esc(S.LAYOUTS.find(x => x.id === s.layout)?.name || '')}</small></button>`).join('');
-    grid.querySelectorAll('.ln-card').forEach((b, i) => {
-      const th = list[i].thumb, cv = b.querySelector('canvas');
+    // days as headings once there are many; with a few, the day sits on the card
+    const heads = list.length > 6;
+    let html = '', last = '';
+    list.forEach((s, i) => {
+      const k = dayKey(s.t);
+      if (heads && k !== last) { html += `<h4 class="ln-day">${esc(dayLabel(s.t))}</h4>`; last = k; }
+      html += `<div class="ln-card" data-i="${i}"><button class="ln-open" data-i="${i}" aria-label="Open ${esc(ideaTitle(s))}"><span class="ln-th"><canvas></canvas>${s.photo ? `<img class="ln-ph" alt="" src="${s.photo}">` : ''}</span><b>${esc(ideaTitle(s))}</b><small>${esc(heads ? ideaSub(s) : `${dayLabel(s.t)} · ${ideaSub(s)}`)}</small></button><button class="ln-more" data-i="${i}" aria-label="More for ${esc(ideaTitle(s))}" title="Make the pattern, rename, delete">⋯</button></div>`;
+    });
+    grid.innerHTML = html;
+    grid.querySelectorAll('.ln-card').forEach(b => {
+      const th = list[+b.dataset.i].thumb, cv = b.querySelector('canvas');
       drawFabric(cv, S.fromBits(th.bits), th.w, th.h, th.cols, 150, 150, gauge());
     });
-    grid.onclick = async e => {
-      const b = e.target.closest('.ln-card'); if (!b) return;
-      const s = list[+b.dataset.i];
-      const img = new Image(); img.src = s.photo; await img.decode().catch(() => {});
-      still.width = img.naturalWidth || STILL_W; still.height = img.naturalHeight || Math.round(STILL_W * 1.25);
-      still.getContext('2d').drawImage(img, 0, 0, still.width, still.height);
-      Object.assign(T, { styleId: s.styleId, layout: s.layout, w: s.w, colours: s.colours, swap: !!s.swap });
-      openSeed({ ...s, saved: true });
-      circleBtn();
-    };
   }
+  async function openCard(s) {
+    const img = new Image(); img.src = s.photo; await img.decode().catch(() => {});
+    still.width = img.naturalWidth || STILL_W; still.height = img.naturalHeight || Math.round(STILL_W * 1.25);
+    still.getContext('2d').drawImage(img, 0, 0, still.width, still.height);
+    Object.assign(T, { styleId: s.styleId, layout: s.layout, w: s.w, colours: s.colours, swap: !!s.swap });
+    openSeed({ ...s, saved: true });
+    circleBtn();
+  }
+  // delete at once, with a way back
+  async function delIdea(s, then) {
+    await seeds.del(s.id); countBook();
+    toast(`“${ideaTitle(s)}” deleted`, 5000, { label: 'Undo', run: async () => { await seeds.put(s); countBook(); if (T.view === 'book') renderBook(); } });
+    then?.();
+  }
+  function rename(card, s) {
+    const b = card.querySelector('b'), inp = document.createElement('input');
+    inp.className = 'ln-rename'; inp.value = s.name || ''; inp.placeholder = ideaTitle(s); inp.spellcheck = false;
+    b.replaceWith(inp); inp.focus(); inp.select();
+    let done = false;
+    const save = async ok => {
+      if (done) return; done = true;
+      if (ok && inp.value.trim() !== (s.name || '')) { await seeds.put({ ...s, name: inp.value.trim() }); toast('Renamed', 1000); }
+      renderBook();
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') save(true); if (e.key === 'Escape') { e.preventDefault(); save(false); } e.stopPropagation(); };
+    inp.onblur = () => save(true);
+    inp.onclick = e => e.stopPropagation();
+  }
+  // the ⋯ menu on each idea
+  const menu = $('#lnMenu');
+  function closeMenu() { menu.hidden = true; menu.dataset.i = ''; }
+  function openMenu(btn, i) {
+    if (menu.dataset.i === String(i) && !menu.hidden) { closeMenu(); return; }
+    menu.dataset.i = i; menu.hidden = false;
+    const r = btn.getBoundingClientRect(), d = dlg.getBoundingClientRect();
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(d.width - mw - 8, r.right - d.left - mw)) + 'px';
+    const below = r.bottom - d.top + 4;
+    menu.style.top = (below + mh > d.height - 8 ? r.top - d.top - mh - 4 : below) + 'px';
+  }
+  $('#lnGrid').addEventListener('click', async e => {
+    const more = e.target.closest('.ln-more');
+    if (more) { openMenu(more, +more.dataset.i); return; }
+    const b = e.target.closest('.ln-open'); if (!b || b.querySelector('.ln-rename')) return;
+    closeMenu(); openCard(bookList[+b.dataset.i]);
+  });
+  menu.addEventListener('click', async e => {
+    const a = e.target.closest('button')?.dataset.a; if (!a) return;
+    const i = +menu.dataset.i, s = bookList[i]; closeMenu();
+    if (!s) return;
+    if (a === 'open') openCard(s);
+    if (a === 'make') { await openCard(s); if (T.res) $('#lnMake').click(); }
+    if (a === 'rename') rename($(`#lnGrid .ln-card[data-i="${i}"]`), s);
+    if (a === 'del') delIdea(s, renderBook);
+  });
+  dlg.addEventListener('pointerdown', e => { if (!menu.hidden && !e.target.closest('#lnMenu, .ln-more')) closeMenu(); });
+  $('#lnEmptyLens').onclick = () => setView('live');
 
   // seed packs: the whole sketchbook in one file, to AirDrop to the computer
   $('#lnSend').onclick = async () => {
@@ -607,9 +684,9 @@ export function initLens({ getP, toast, make }) {
       const have = new Set((await seeds.all()).map(s => s.id));
       let n = 0;
       for (const s of j.seeds) if (s && s.id && s.thumb && s.photo && !have.has(s.id)) { await seeds.put(s); n++; }
-      toast(n ? `${n} new idea${n > 1 ? 's' : ''} added` : 'You have all of these already');
+      toast(n ? `${n} new idea${n > 1 ? 's' : ''} added` : 'You have all of these already', 2600);
       renderBook(); countBook();
-    } catch { toast('That file is not a Tinna seed pack'); }
+    } catch { toast('That file is not a Tinna ideas file', 2600); }
   });
 
   addEventListener('resize', () => { if (dlg.open) { if (T.view === 'live') liveAsp(); paint(); if (T.view === 'seed') drawInset(); } });

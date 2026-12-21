@@ -698,3 +698,26 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
 .pv-zoom input[type=range] { width: 110px; }
 .pv-zoom button { min-width: 30px; padding-inline: 8px; }
 .pv-zoom .pv-pct { font-variant-numeric: tabular-nums; min-width: 52px; }
+
+/* sketchbook: days, cards with the photo, a ⋯ menu, undo */
+.ln-day { grid-column: 1 / -1; margin: 10px 2px 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: rgba(255,255,255,.5); }
+.ln-day:first-child { margin-top: 2px; }
+.ln-card { position: relative; padding: 0; }
+.ln-open { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 3px; padding: 8px; border-radius: 12px; width: 100%; }
+.ln-open:focus-visible { outline: 2px solid #37c6c0; }
+.ln-open b, .ln-open small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 30px; }
+.ln-th { position: relative; }
+.ln-ph { position: absolute; left: 4px; bottom: 4px; width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 2px solid #1d1b22; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.ln-more { position: absolute; right: 4px; bottom: 6px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+.ln-more:hover, .ln-more:focus-visible { background: rgba(255,255,255,.1); }
+.ln-rename { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; font-weight: 700; background: #15131a; color: #fff; border: 1px solid #37c6c0; border-radius: 6px; padding: 3px 6px; }
+.ln-menu { position: absolute; z-index: 12; min-width: 190px; background: #f3efe8; color: #15131a; border-radius: 14px; padding: 6px; box-shadow: 0 14px 40px rgba(0,0,0,.5); display: flex; flex-direction: column; }
+.ln-menu button { border: 0; background: none; color: inherit; text-align: left; font-size: 15px; font-weight: 600; padding: 11px 12px; border-radius: 9px; cursor: pointer; }
+.ln-menu button:hover { background: rgba(0,0,0,.06); }
+.ln-menu .danger { color: #b3261e; }
+.ln-empty p { margin: 0 0 16px; }
+.ln-empty button { border: 0; border-radius: 12px; padding: 12px 22px; font-size: 15px; font-weight: 600; background: #37c6c0; color: #10201f; }
+.ln-bookhint { margin: 0; padding: 8px 14px 0; font-size: 12.5px; line-height: 1.4; color: rgba(255,255,255,.55); flex: none; border-top: 1px solid rgba(255,255,255,.08); }
+.ln-bookhint + .ln-bookfoot { border-top: 0; }
+.ln-bookfoot [hidden] { display: none; }
+.ln-toast button { margin-left: 14px; border: 0; background: none; color: #0f7f7a; font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 0; }
