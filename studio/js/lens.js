@@ -95,7 +95,8 @@ export function initLens({ getP, toast, make }) {
   const mine = () => { const p = getP(); return [p?.yarns?.[0]?.hex || '#f4efe6', p?.yarns?.[1]?.hex || '#1aa6b7']; };
 
   // chips
-  $('#lnStyles').innerHTML = S.STYLES.map(s => `<button data-v="${s.id}" title="${s.note}"><canvas class="ln-mini"></canvas><span>${s.name}</span></button>`).join('');
+  // Bauhaus is left out of the Lens (an idea kept with it still opens as it was)
+  $('#lnStyles').innerHTML = S.STYLES.filter(s => s.id !== 'bauhaus').map(s => `<button data-v="${s.id}" title="${s.note}"><canvas class="ln-mini"></canvas><span>${s.name}</span></button>`).join('');
   $('#lnLayouts').innerHTML = S.LAYOUTS.map(s => `<button data-v="${s.id}"><canvas class="ln-mini"></canvas><span>${s.name}</span></button>`).join('');
   // each choice shows this picture made that way, so she can see before she taps
   let miniT = 0;

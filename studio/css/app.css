@@ -640,3 +640,21 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
   background: #f3efe8; color: #15131a; padding: 11px 12px; border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.4); font-size: 14px; }
 .ln-coach p { margin: 0; flex: 1; line-height: 1.4; }
 .ln-coach button { flex: none; background: #15131a; color: #fff; border: 0; border-radius: 99px; padding: 7px 14px; font-weight: 600; }
+
+/* no double-tap zoom anywhere: a quick second tap on a control is just a second tap
+   (zero specificity, so the chart's and the Lens's own touch rules still win) */
+:where(body, body *) { touch-action: manipulation; }
+/* the Lens choices: four tiles that share one line, picture over name */
+.ln-chips { overflow: visible; gap: 6px; }
+.ln-chips button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 3px; padding: 5px 2px 4px; border-radius: 12px;
+  font-size: clamp(10.5px, 3.1vw, 12.5px); line-height: 1.15; }
+.ln-chips button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ln-chips .ln-mini { width: 28px; height: 28px; }
+@media (max-width: 350px) {
+  .ln-chips { gap: 4px; }
+  .ln-chips button { font-size: 10px; letter-spacing: -.01em; padding: 4px 1px 3px; }
+  .ln-row { gap: 5px; }
+  .ln-seg button { padding: 6px 4px; font-size: 12px; }
+  .ln-step button { width: 26px; }
+  .ln-step span { min-width: 40px; }
+}
