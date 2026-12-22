@@ -3,7 +3,7 @@
   {
    "slug": "havana-afghan-cal",
    "title": "Havana Afghan CAL",
-   "fav": 18173,
+   "fav": 18175,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/549697001/simynstra_islandi_medium2.jpg",
    "cat": [
     "Blanket",
@@ -81,7 +81,7 @@
   {
    "slug": "azul-9",
    "title": "AZUL",
-   "fav": 10713,
+   "fav": 10712,
    "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/855791152/51B14C31-DC46-4DD5-B9F8-E93337FB1BFD_medium2.jpeg",
    "cat": [
     "Chart"
@@ -132,7 +132,7 @@
   {
    "slug": "fiesta-cal",
    "title": "Fiesta CAL",
-   "fav": 9961,
+   "fav": 9960,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/690732375/IMG_0432_medium2.jpeg",
    "cat": [
     "Blanket",
@@ -210,7 +210,7 @@
   {
    "slug": "whoopa-cal",
    "title": "Whoopa CAL",
-   "fav": 7026,
+   "fav": 7027,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/882489649/DSC03709_medium2.jpg",
    "cat": [
     "Sweater",
@@ -288,7 +288,7 @@
   {
    "slug": "saga-6",
    "title": "Saga",
-   "fav": 5396,
+   "fav": 5397,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/612735067/IMG_E3293_medium2.JPG",
    "cat": [
     "Afghan block"
@@ -568,7 +568,7 @@
   {
    "slug": "glerbrot-4",
    "title": "Glerbrot",
-   "fav": 2740,
+   "fav": 2741,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/925752031/349027361_261638483047488_3806049225484476684_n_medium2.jpg",
    "cat": [
     "Blanket",
@@ -823,6 +823,32 @@
    ]
   },
   {
+   "slug": "yuletide-6",
+   "title": "Yuletide",
+   "fav": 1648,
+   "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/1105245192/011fdbd3-105d-4fcb-a786-781883b87873_medium2.jfif",
+   "cat": [
+    "Blanket",
+    "Throw"
+   ],
+   "created": "2024-12-19",
+   "year": 2024,
+   "big": [
+    "https://images4-a.ravelrycache.com/uploads/TinnaThorudottir/1105245192/011fdbd3-105d-4fcb-a786-781883b87873.jfif",
+    1200,
+    1600
+   ],
+   "web": [
+    "yuletide-6-996ba0",
+    [
+     480,
+     800,
+     1200
+    ],
+    "#7b524c"
+   ]
+  },
+  {
    "slug": "coraza",
    "title": "Coraza",
    "fav": 1647,
@@ -849,35 +875,9 @@
    ]
   },
   {
-   "slug": "yuletide-6",
-   "title": "Yuletide",
-   "fav": 1646,
-   "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/1105245192/011fdbd3-105d-4fcb-a786-781883b87873_medium2.jfif",
-   "cat": [
-    "Blanket",
-    "Throw"
-   ],
-   "created": "2024-12-19",
-   "year": 2024,
-   "big": [
-    "https://images4-a.ravelrycache.com/uploads/TinnaThorudottir/1105245192/011fdbd3-105d-4fcb-a786-781883b87873.jfif",
-    1200,
-    1600
-   ],
-   "web": [
-    "yuletide-6-996ba0",
-    [
-     480,
-     800,
-     1200
-    ],
-    "#7b524c"
-   ]
-  },
-  {
    "slug": "icelandic-crochet-cardigan",
    "title": "Icelandic Crochet Cardigan",
-   "fav": 1465,
+   "fav": 1467,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/995521721/IMG_9049_medium2.jpeg",
    "cat": [
     "Sweater",
@@ -903,7 +903,7 @@
   {
    "slug": "blockparty",
    "title": "Blockparty",
-   "fav": 1393,
+   "fav": 1394,
    "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/978425785/428282411_771399064885233_6805952089993315251_n_medium2.jpg",
    "cat": [
     "Pillow"
@@ -928,7 +928,7 @@
   {
    "slug": "crojo-cardigan",
    "title": "Crojo Cardigan",
-   "fav": 1385,
+   "fav": 1386,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/632431858/09_-_Copy_medium2.jpg",
    "cat": [
     "Sweater",
@@ -1313,7 +1313,7 @@
   {
    "slug": "kaldi-beanie",
    "title": "KALDI beanie",
-   "fav": 405,
+   "fav": 406,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/960980456/400187656_879620816896896_2994556555997970884_n_medium2.jpg",
    "cat": [
     "Hat",
@@ -1338,7 +1338,7 @@
   {
    "slug": "dotty-17",
    "title": "Dotty",
-   "fav": 311,
+   "fav": 312,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/1049488041/476313524_1243460070083963_4092140056453918176_n_medium2.jpg",
    "cat": [
     "Pillow"
@@ -1363,7 +1363,7 @@
   {
    "slug": "diagonally-5",
    "title": "Diagonally",
-   "fav": 308,
+   "fav": 309,
    "img": "https://images4-h.ravelrycache.com/uploads/TinnaThorudottir/1125668398/216915f3-7c68-4760-a1c6-3f715aab19c7_medium2.jfif",
    "cat": [
     "Pillow"
@@ -1439,7 +1439,7 @@
   {
    "slug": "celebration-13",
    "title": "Celebration",
-   "fav": 145,
+   "fav": 158,
    "img": "https://images4-g.ravelrycache.com/uploads/TinnaThorudottir/1190437744/WhatsApp_Image_2026-12-20_at_20.52.15_medium2.jpeg",
    "cat": [
     "Blanket",
