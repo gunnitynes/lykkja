@@ -53,11 +53,10 @@
     for (const p of patterns) { if (pick.length >= 3) break; if (!pick.includes(p)) pick.push(p); }
     // the light photo first, the full-size one over it when it arrives
     const phone = matchMedia('(max-width: 640px)').matches;
-    $('#heroPhotos').style.setProperty('--sum', pick.reduce((n, p) => n + ratio(p), 0).toFixed(3));
     pick.forEach((p, i) => {
       const at = $('#heroPhotos').children[i];
       if (at.dataset.img === p.img) return; // already there
-      at.outerHTML = `<a style="--r:${ratio(p)}" href="${RAV}${esc(p.slug)}" data-img="${esc(p.img)}" target="_blank" rel="noopener">
+      at.outerHTML = `<a href="${RAV}${esc(p.slug)}" data-img="${esc(p.img)}" target="_blank" rel="noopener">
       <span class="ph"><img class="low" src="${esc(p.img)}" alt="${esc(p.title)}">${p.big && (!i || !phone) ? `<img src="${esc(p.big[0])}" alt="">` : ''}</span>${cap(p)}</a>`;
     });
     loaded($('#heroPhotos'));
