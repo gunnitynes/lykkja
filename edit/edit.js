@@ -97,15 +97,10 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 function drawPicks() {
   data.heroPicks = data.heroPicks || [];
   const opts = [...patterns].sort((a, b) => a.title.localeCompare(b.title, 'is'));
-  $('#picks').innerHTML = [0, 1, 2].map(i => {
-    const cur = patterns.find(p => p.slug === data.heroPicks[i]) || patterns[i];
-    return `<div class="pick"><img src="${esc(cur.img)}" alt="">
-      <select data-i="${i}" aria-label="Photo ${i + 1}">${opts.map(p => `<option value="${esc(p.slug)}"${p === cur ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select></div>`;
-  }).join('');
-  $('#picks').querySelectorAll('select').forEach(s => s.onchange = () => {
-    const picks = [0, 1, 2].map(i => $(`#picks select[data-i="${i}"]`).value);
-    data.heroPicks = picks; changed(); drawPicks();
-  });
+  const cur = patterns.find(p => p.slug === data.heroPicks[0]) || patterns[0];
+  $('#picks').innerHTML = `<div class="pick"><img src="${esc(cur.img)}" alt="">
+      <select aria-label="Opening photo">${opts.map(p => `<option value="${esc(p.slug)}"${p === cur ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select></div>`;
+  $('#picks select').onchange = e => { data.heroPicks = [e.target.value]; changed(); drawPicks(); };
 }
 
 // The wide photo above the videos and the one beside About. The same first choices as in site.js.

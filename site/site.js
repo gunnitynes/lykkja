@@ -49,17 +49,13 @@
     }
     $('#nPatterns').textContent = `${patterns.length} patterns`;
 
-    const pick = (t.heroPicks || []).map(s => patterns.find(p => p.slug === s)).filter(Boolean).slice(0, 3);
-    for (const p of patterns) { if (pick.length >= 3) break; if (!pick.includes(p)) pick.push(p); }
-    // the light photo first, the full-size one over it when it arrives
-    const phone = matchMedia('(max-width: 640px)').matches;
-    pick.forEach((p, i) => {
-      const at = $('#heroPhotos').children[i];
-      if (at.dataset.img === p.img) return; // already there
-      at.outerHTML = `<a href="${RAV}${esc(p.slug)}" data-img="${esc(p.img)}" target="_blank" rel="noopener">
-      <span class="ph"><img class="low" src="${esc(p.img)}" alt="${esc(p.title)}">${p.big && (!i || !phone) ? `<img src="${esc(p.big[0])}" alt="">` : ''}</span>${cap(p)}</a>`;
-    });
-    loaded($('#heroPhotos'));
+    // the opening photo: the light one first, the full-size one over it when it arrives
+    const hero = patterns.find(p => p.slug === (t.heroPicks || [])[0]) || patterns[0];
+    if (hero && $('#heroPhoto a').dataset.img !== hero.img) {
+      $('#heroPhoto').innerHTML = `<a href="${RAV}${esc(hero.slug)}" data-img="${esc(hero.img)}" target="_blank" rel="noopener">
+      <span class="ph"><img class="low" src="${esc(hero.img)}" alt="${esc(hero.title)}">${hero.big ? `<img src="${esc(hero.big[0])}" alt="">` : ''}</span>${cap(hero)}</a>`;
+    }
+    loaded($('#heroPhoto'));
 
     $('#kinds').innerHTML = KINDS.filter(([k]) => patterns.some(p => isKind(p, k)))
       .map(([k, l]) => `<button data-k="${k}" aria-pressed="${k === kind}">${l}</button>`).join('');
