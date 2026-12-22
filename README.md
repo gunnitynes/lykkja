@@ -1,6 +1,6 @@
 # Tinna — portfolio + mosaic crochet pattern studio
 
-- `index.html` + `site/` — her public front page: patterns from her Ravelry store, videos from YouTube (`data/portfolio.json`; refresh with `python3 tools/refresh_portfolio.py`). Photos are shown from Ravelry, not copied.
+- `index.html` + `site/` — her public front page: patterns from her Ravelry store, videos from YouTube (`data/portfolio.json`; refresh with `python3 tools/refresh_portfolio.py`). `python3 tools/previews.py` then makes light versions of the photos in `site/photos/`; a pattern without one shows its photo from Ravelry.
 - **Hold the HOME button** (top left) for 1.5 s to open the studio in `studio/`. Only the studio is installable.
 
 ## The studio (`studio/`)

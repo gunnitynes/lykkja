@@ -94,11 +94,14 @@ async function start() {
 function changed() { dirty = true; $('#save').disabled = false; }
 addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 
+// the light version of a photo, or Ravelry's own while a new pattern has none
+const thumb = p => p.web ? `../site/photos/${p.web[0]}-${p.web[1][0]}.webp` : p.img;
+
 function drawPicks() {
   data.heroPicks = data.heroPicks || [];
   const opts = [...patterns].sort((a, b) => a.title.localeCompare(b.title, 'is'));
   const cur = patterns.find(p => p.slug === data.heroPicks[0]) || patterns[0];
-  $('#picks').innerHTML = `<div class="pick"><img src="${esc(cur.img)}" alt="">
+  $('#picks').innerHTML = `<div class="pick"><img src="${esc(thumb(cur))}" alt="">
       <select aria-label="Opening photo">${opts.map(p => `<option value="${esc(p.slug)}"${p === cur ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select></div>`;
   $('#picks select').onchange = e => { data.heroPicks = [e.target.value]; changed(); drawPicks(); };
 }
@@ -110,7 +113,7 @@ function drawSingles() {
   $('#singles').innerHTML = [['widePick', 'terrazzo-afghan', 'Wide photo', p => shape(p) > 1.3], ['aboutPick', 'islands-cal', 'Photo beside About', p => shape(p) < 1.1]].map(([k, first, label, fits]) => {
     const list = all.filter(fits), cur = list.find(p => p.slug === (data[k] || first)) || list[0];
     if (!cur) return '';
-    return `<div class="pick"><img src="${esc(cur.img)}" alt="">
+    return `<div class="pick"><img src="${esc(thumb(cur))}" alt="">
       <select data-k="${k}" aria-label="${label}">${list.map(p => `<option value="${esc(p.slug)}"${p === cur ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select></div>`;
   }).join('');
   $('#singles').querySelectorAll('select').forEach(s => s.onchange = () => { data[s.dataset.k] = s.value; changed(); drawSingles(); });
@@ -129,7 +132,7 @@ function drawPatterns() {
   const hidden = new Set(data.hidden = data.hidden || []);
   $('#newest').hidden = !(data.order || []).length;
   $('#pats').innerHTML = ordered().map(p => `<button class="pat${hidden.has(p.slug) ? ' off' : ''}" data-s="${esc(p.slug)}" title="Drag to move. Click to ${hidden.has(p.slug) ? 'show on' : 'hide from'} the website.">
-    <img src="${esc(p.img)}" alt="" loading="lazy" draggable="false"><span>${esc(p.title)}</span></button>`).join('');
+    <img src="${esc(thumb(p))}" alt="" loading="lazy" draggable="false"><span>${esc(p.title)}</span></button>`).join('');
 }
 $('#newest').onclick = () => { delete data.order; changed(); drawPatterns(); };
 

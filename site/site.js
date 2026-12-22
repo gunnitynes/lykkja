@@ -26,6 +26,13 @@
 
   // a photo's own shape, width / height (kept within reason)
   const ratio = p => p.big ? +Math.max(.62, Math.min(1.9, p.big[1] / p.big[2])).toFixed(3) : .8;
+  // light versions of the photos (tools/previews.py) in up to three widths: the browser takes the one that fits.
+  // A pattern that has none yet shows its photo from Ravelry.
+  const webp = (p, i) => `site/photos/${p.web[0]}-${p.web[1][i]}.webp`;
+  const source = (p, sizes) => p.web
+    ? `src="${esc(webp(p, 0))}" srcset="${esc(p.web[1].map((w, i) => `${webp(p, i)} ${w}w`).join(', '))}" sizes="${sizes}"`
+    : `src="${esc(p.big ? p.big[0] : p.img)}"`;
+  const tone = p => p.web ? ` style="background:${esc(p.web[2])}"` : ''; // the photo's own colour until it arrives
   const cap = p => `<span class="cap"><span class="t">${esc(p.title)}</span><span>${esc(note(p))}</span></span>`;
 
   const fresh = u => fetch(`${u}?t=${Date.now() / 6e4 | 0}`).then(r => r.json());
@@ -51,9 +58,9 @@
 
     // the opening photo: the light one first, the full-size one over it when it arrives
     const hero = patterns.find(p => p.slug === (t.heroPicks || [])[0]) || patterns[0];
-    if (hero && $('#heroPhoto a').dataset.img !== hero.img) {
-      $('#heroPhoto').innerHTML = `<a href="${RAV}${esc(hero.slug)}" data-img="${esc(hero.img)}" target="_blank" rel="noopener">
-      <span class="ph"><img class="low" src="${esc(hero.img)}" alt="${esc(hero.title)}">${hero.big ? `<img src="${esc(hero.big[0])}" alt="">` : ''}</span>${cap(hero)}</a>`;
+    if (hero && $('#heroPhoto a').dataset.photo !== (hero.web || [])[0]) {
+      $('#heroPhoto').innerHTML = `<a href="${RAV}${esc(hero.slug)}" target="_blank" rel="noopener">
+      <span class="ph"><img class="low" src="${esc(hero.web ? webp(hero, 0) : hero.img)}" alt="${esc(hero.title)}"><img ${source(hero, '(max-aspect-ratio: 1/1) 75vh, 100vw')} alt=""></span>${cap(hero)}</a>`;
     }
     loaded($('#heroPhoto'));
 
@@ -68,15 +75,15 @@
     for (const m of [small, middle]) m.addEventListener('change', renderGrid);
 
     // the wide photo above the videos, and the one beside About (chosen in the website editor)
-    const single = (box, slug, fits) => {
+    const single = (box, slug, fits, sizes) => {
       const p = patterns.find(p => p.slug === slug && p.big) || patterns.find(p => p.big && fits(ratio(p)));
       if (!p) return;
       box.href = RAV + p.slug; box.style.setProperty('--r', ratio(p));
-      box.innerHTML = `<span class="ph"><img src="${esc(p.big[0])}" alt="${esc(p.title)}" loading="lazy" decoding="async"></span>${cap(p)}`;
+      box.innerHTML = `<span class="ph"${tone(p)}><img ${source(p, sizes)} alt="${esc(p.title)}" loading="lazy" decoding="async"></span>${cap(p)}`;
       box.hidden = false; loaded(box);
     };
-    single($('#widePic'), t.widePick || 'terrazzo-afghan', r => r > 1.5);
-    single($('#aboutPic'), t.aboutPick || 'islands-cal', r => r < .85);
+    single($('#widePic'), t.widePick || 'terrazzo-afghan', r => r > 1.5, '(max-width: 640px) 178vw, 100vw');
+    single($('#aboutPic'), t.aboutPick || 'islands-cal', r => r < .85, '(max-width: 860px) 100vw, 42vw');
 
     // the newest crochet-along or pattern video large, the others beside it
     const when = v => new Date(v.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -134,13 +141,9 @@
       return { row, sum, rest: !small.matches && rows.length === 1 && sum < 2 ? 2.6 - sum : 0 };
     });
   }
-  // the light photo is enough for most; the large rows get the full-size one
-  const photo = (p, across) => {
-    const dpr = Math.min(devicePixelRatio || 1, 2), have = 640 * Math.min(1, ratio(p));
-    return p.big && across * innerWidth * dpr > have * (dpr > 1 ? 1.9 : 1.15) ? p.big[0] : p.img;
-  };
+  // 84, not 100: the page has margins, and a dense screen does not need every last pixel
   const card = (p, sum) => `<a class="card" style="--r:${ratio(p)}" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
-      <span class="ph"><img src="${esc(photo(p, ratio(p) / sum))}" alt="${esc(p.title)}" loading="lazy" decoding="async"></span>
+      <span class="ph"${tone(p)}><img ${source(p, `${Math.ceil(ratio(p) / sum * 84)}vw`)} alt="${esc(p.title)}" loading="lazy" decoding="async"></span>
       <span class="t">${esc(p.title)}</span><span class="k">${esc(note(p))}</span></a>`;
   let shown = 0;
   function renderGrid() {

@@ -14,10 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/refresh_portfolio.py
+      # light versions of new photos; if this fails the website shows those from Ravelry
+      - run: python3 -m pip install -q --break-system-packages pillow && python3 tools/previews.py
+        continue-on-error: true
       - name: Publish if changed
         run: |
-          if git diff --quiet -- data/portfolio.json; then echo "nothing new"; exit 0; fi
+          git add data/portfolio.json site/photos
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Refresh patterns and videos from Ravelry and YouTube" -- data/portfolio.json
+          git commit -q -m "Refresh patterns and videos from Ravelry and YouTube"
           git pull -q --rebase && git push -q

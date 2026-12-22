@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Refresh the front page's data from her public Ravelry store and YouTube channel.
-Writes data/portfolio.json. Photos are not copied: the page shows them from Ravelry."""
+Writes data/portfolio.json. tools/previews.py then makes light versions of new photos."""
 import datetime, html, json, os, re, time, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UA = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36'}
@@ -50,7 +50,7 @@ def details(slug):
     t = re.search(r'content="(\d+)" property="og:image:height"', h)
     if i and w and t: out['big'] = [i.group(1), int(w.group(1)), int(t.group(1))]
     return out
-KEEP = ('cat', 'created', 'year', 'big')
+KEEP = ('cat', 'created', 'year', 'big', 'web')
 # the same photo can be served from images4-a, -g or -h: compare the path only
 path = lambda u: u.split('/uploads/')[-1]
 before = {p['slug']: p for p in old['patterns']}
