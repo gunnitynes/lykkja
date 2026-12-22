@@ -97,23 +97,47 @@
 
   // ----- the catalogue: rows of photos in their own shapes, like a photo book.
   // Each number is how wide a row is for its height, so a small one is a row of
-  // few, large photos. The same list always gives the same rows.
-  const BOOK = { phone: [1.5, .75, 1.5, 1.5], tablet: [2.2, 3, 1.6, 2.6], desk: [2.9, 3.9, 2.3, 3.4] };
+  // few, large photos. The same list always gives the same rows, and every row
+  // fills the width. On a phone only a wide photo gets a row of its own.
+  const BOOK = { tablet: [2.2, 3, 1.6, 2.6], desk: [2.9, 3.9, 2.3, 3.4] }, WIDE = 1.2;
   const small = matchMedia('(max-width: 640px)'), middle = matchMedia('(max-width: 1000px)');
+  const total = row => row.reduce((n, p) => n + ratio(p), 0);
   function rowsOf(list) {
-    const plan = small.matches ? BOOK.phone : middle.matches ? BOOK.tablet : BOOK.desk, rows = [];
-    let row = [], sum = 0;
-    const next = () => { rows.push({ row, sum }); row = []; sum = 0; };
-    for (const p of list) {
-      const r = ratio(p), want = plan[rows.length % plan.length];
-      if (row.length && Math.abs(sum - want) <= Math.abs(sum + r - want)) next();
-      row.push(p); sum += r;
+    const rows = [];
+    if (small.matches) {
+      let wait = null; // a tall photo waits for the next tall one; wide ones go ahead of it
+      for (const p of list) {
+        if (ratio(p) >= WIDE) rows.push([p]);
+        else if (wait) { rows.push([wait, p]); wait = null; }
+        else wait = p;
+      }
+      if (wait) { // one left over: it joins the last pair
+        const pair = rows.findLast(r => r.length > 1) || rows[rows.length - 1];
+        if (pair) pair.push(wait); else rows.push([wait]);
+      }
+    } else {
+      const plan = middle.matches ? BOOK.tablet : BOOK.desk;
+      let row = [];
+      for (const p of list) {
+        const sum = total(row), want = plan[rows.length % plan.length];
+        if (sum >= WIDE && Math.abs(sum - want) <= Math.abs(sum + ratio(p) - want)) { rows.push(row); row = []; }
+        row.push(p);
+      }
+      if (row.length) rows.push(row);
+      // too few left for the last row: share them out with the row above
+      const most = middle.matches ? 3.2 : 4.2, last = rows.length - 1;
+      if (last > 0 && total(rows[last]) < plan[last % plan.length] - .3) {
+        const both = [...rows[last - 1], ...rows[last]], half = total(both) / 2;
+        let cut = 1;
+        for (let i = 2; i < both.length; i++) if (Math.abs(total(both.slice(0, i)) - half) < Math.abs(total(both.slice(0, cut)) - half)) cut = i;
+        rows.splice(last - 1, 2, ...(half * 2 <= most ? [both] : [both.slice(0, cut), both.slice(cut)]));
+      }
     }
-    if (row.length) rows.push({ row, sum, rest: Math.max(0, plan[rows.length % plan.length] - sum) });
-    // the last ones keep the size of the others instead of filling the row
-    const last = rows[rows.length - 1];
-    if (last && last.rest < .3) last.rest = 0;
-    return rows;
+    // a search with one or two results keeps them at a normal size
+    return rows.map(row => {
+      const sum = total(row);
+      return { row, sum, rest: !small.matches && rows.length === 1 && sum < 2 ? 2.6 - sum : 0 };
+    });
   }
   // the light photo is enough for most; the large rows get the full-size one
   const photo = (p, across) => {
