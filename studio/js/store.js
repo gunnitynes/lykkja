@@ -17,7 +17,7 @@ async function tx(mode, fn) {
     const s = t.objectStore(STORE);
     const out = fn(s);
     t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
-    t.onerror = () => rej(t.error);
+    t.onerror = t.onabort = () => rej(t.error || new Error('not saved'));
   });
 }
 export const save = rec => tx('readwrite', s => s.put(rec));

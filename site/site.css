@@ -37,6 +37,7 @@ h1, h2, p, ul { margin: 0; padding: 0; }
 .home-word { font-weight: 500; font-size: 18px; white-space: nowrap; opacity: 0; transition: opacity .25s; }
 .bar.past .home-word { opacity: 1; }
 .nav { display: flex; align-items: center; gap: clamp(18px, 2.6vw, 38px); }
+.nav a { white-space: nowrap; }
 .nav a, .line { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .25s; padding: 4px 0; }
 .nav a:hover, .line, .nav .shop { background-size: 100% 1px; }
 .line:hover, .nav .shop:hover { background-size: 0 1px; }

@@ -7,7 +7,7 @@ import * as S from './seed.js?v=5';
 import { build } from './photo.js';
 import * as M from './model.js';
 import { loadImage } from './image.js';
-import { initLink } from './link.js?v=2';
+import { initLink } from './link.js?v=3';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -33,7 +33,7 @@ async function tx(mode, fn) {
   return new Promise((res, rej) => {
     const t = d.transaction(ST, mode), out = fn(t.objectStore(ST));
     t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
-    t.onerror = () => rej(t.error);
+    t.onerror = t.onabort = () => rej(t.error || new Error('not saved'));
   });
 }
 export const seeds = {
@@ -758,7 +758,7 @@ export function initLens({ getP, toast, make }) {
     const s = T.seed, { d, cr } = T.res;
     return {
       id: s.id || `seed-${s.t.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      t: s.t, name: $('#lnName').value.trim(), photo: s.photo || still.toDataURL('image/jpeg', 0.82),
+      t: s.t, rev: Date.now(), name: $('#lnName').value.trim(), photo: s.photo || still.toDataURL('image/jpeg', 0.82),
       lasso: s.lasso, styleId: T.styleId, layout: T.layout, w: T.w, colours: T.colours, swap: T.swap, mine: mine(),
       thumb: { w: d.w, h: cr.h, bits: S.toBits(cr.want), cols: cols(), rep: d.rep },
       chart: s.chart || null, asPicture: !!s.asPicture,
@@ -767,15 +767,15 @@ export function initLens({ getP, toast, make }) {
   $('#lnKeep').onclick = async () => {
     if (!T.res) return;
     const rec = record();
-    await seeds.put(rec);
+    try { await seeds.put(rec); } catch { toast('This device is full, so the idea was not kept. Delete something and try again', 5000); return; }
     toast(T.seed.saved ? 'Saved' : 'Kept in your sketchbook', 1400);
-    if (!T.seed.saved) quietSend(rec.id);
+    quietSend();
     if (T.seed.saved) setView('book'); else setView('live');
   };
   $('#lnMake').onclick = async () => {
     if (!T.res) return;
     const { d, cr } = T.res, name = $('#lnName').value.trim();
-    if (T.seed && !T.seed.saved) { const rec = record(); await seeds.put(rec); quietSend(rec.id); }   // keep the idea too
+    if (T.seed && !T.seed.saved) { try { await seeds.put(record()); quietSend(); } catch { /* the pattern matters more */ } }   // keep the idea too
     let p;
     if (T.res.chart) {
       const c = T.seed.chart, r = c.repeat;
@@ -859,7 +859,7 @@ export function initLens({ getP, toast, make }) {
     let done = false;
     const save = async ok => {
       if (done) return; done = true;
-      if (ok && inp.value.trim() !== (s.name || '')) { await seeds.put({ ...s, name: inp.value.trim() }); toast('Renamed', 1000); }
+      if (ok && inp.value.trim() !== (s.name || '')) { await seeds.put({ ...s, name: inp.value.trim(), rev: Date.now() }); toast('Renamed', 1000); quietSend(); }
       renderBook();
     };
     inp.onkeydown = e => { if (e.key === 'Enter') save(true); if (e.key === 'Escape') { e.preventDefault(); save(false); } e.stopPropagation(); };
@@ -938,22 +938,30 @@ export function initLens({ getP, toast, make }) {
     busy: 'GitHub is busy just now. Try again in a minute.',
     key: 'The saving key no longer works, so Gunnar needs to make a new one. Send them as a file meanwhile.',
   };
-  let sending = false;
-  async function sendNow({ quiet = false, only = null } = {}) {
-    if (sending) return false; sending = true;
+  async function sendNow({ quiet = false } = {}) {
     if (!quiet) toast('Sending to your computer…', 20000);
     try {
-      const n = await link.send({ only });
+      const n = await link.send();
       if (n) toast(quiet ? 'Sent to your computer too' : (n > 1 ? `${n} ideas sent. They will be in the Sketchbook on your computer` : 'Sent. It will be in the Sketchbook on your computer'), 3200);
       else if (!quiet) toast('Your computer has all of them already', 2600);
       return true;
     } catch (e) {
       if (!quiet) toast(linkWhy[e.message] || linkWhy.offline, 5200);
       return false;
-    } finally { sending = false; }
+    }
   }
   // after Keep: across by itself, without a word if it cannot go yet
-  function quietSend(id) { if (touch && link.ready() && navigator.onLine !== false) setTimeout(() => sendNow({ quiet: true, only: [id] }), 300); }
+  // (it is tried again when the studio is opened and when the internet is back)
+  let quietT = 0;
+  function quietSend(wait = 300) {
+    clearTimeout(quietT);
+    quietT = setTimeout(() => { if (touch && link.ready() && navigator.onLine !== false) sendNow({ quiet: true }); }, wait);
+  }
+  if (touch) {
+    quietSend(3000);
+    addEventListener('online', () => quietSend(1500));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) quietSend(1500); });
+  }
   async function getNow() {
     toast('Looking for ideas from the phone…', 20000);
     try {

@@ -33,9 +33,14 @@ export function initLink({ seeds, onIdeas }) {
   const ready = () => !!(token() && localStorage.getItem(BOXKEY));
   const gh = (path, opts = {}) => fetch(API + path, {
     ...opts, cache: 'no-store',
-    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token()}`, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token()}`, ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...opts.headers },
   });
-  const fail = r => { throw new Error(r.status === 401 ? 'key' : r.status === 403 || r.status === 429 ? 'busy' : 'offline'); };
+  async function fail(r) {
+    // a key GitHub no longer takes is forgotten, so the password fetches the new one
+    if (r.status === 401) { localStorage.removeItem(TOKEN); throw new Error('key'); }
+    if (r.status === 403 && /not accessible/i.test(await r.text().catch(() => ''))) throw new Error('key');
+    throw new Error(r.status === 403 || r.status === 429 ? 'busy' : 'offline');
+  }
 
   // once on each device: the password opens the saving key and makes the box key
   async function unlock(pw) {
@@ -65,63 +70,75 @@ export function initLink({ seeds, onIdeas }) {
     if (branchOk) return;
     let r = await gh(`/repos/${REPO}/git/ref/heads/${BRANCH}`);
     if (r.status === 404) {
-      const m = await gh(`/repos/${REPO}/git/ref/heads/main`); if (!m.ok) fail(m);
+      const m = await gh(`/repos/${REPO}/git/ref/heads/main`); if (!m.ok) await fail(m);
       r = await gh(`/repos/${REPO}/git/refs`, { method: 'POST', body: JSON.stringify({ ref: `refs/heads/${BRANCH}`, sha: (await m.json()).object.sha }) });
-      if (!r.ok && r.status !== 422) fail(r);
-    } else if (!r.ok) fail(r);
+      if (!r.ok && r.status !== 422) await fail(r);
+    } else if (!r.ok) await fail(r);
     branchOk = true;
   }
-  const sent = () => new Set(JSON.parse(localStorage.getItem(SENT) || '[]'));
-  const markSent = id => { const s = sent(); s.add(id); localStorage.setItem(SENT, JSON.stringify([...s].slice(-500))); };
+  // what has gone across: { id: when it was last changed } (a plain list of
+  // ids before 22 Dec 2026)
+  const rev = s => s.rev || 1;
+  const sent = () => { const o = JSON.parse(localStorage.getItem(SENT) || '{}'); return Array.isArray(o) ? Object.fromEntries(o.map(id => [id, 1])) : o; };
+  const markSent = s => localStorage.setItem(SENT, JSON.stringify({ ...sent(), [s.id]: rev(s) }));
+  const waiting = async () => { const d = sent(); return (await seeds.all()).filter(s => rev(s) > (d[s.id] || 0)); };
 
   // ----- the phone: put ideas in the box
-  let putting = null;
-  async function send({ only = null } = {}) {
-    if (!ready()) throw new Error('locked');
-    if (putting) await putting.catch(() => {});
-    putting = (async () => {
+  let putting = Promise.resolve();
+  async function put(s) {
+    const path = `/repos/${REPO}/contents/${DIR}/${encodeURIComponent(s.id)}.json`;
+    const content = b64(enc.encode(JSON.stringify(await lock(s))));
+    let sha, r;
+    for (let i = 0; i < 3; i++) {
+      r = await gh(path, { method: 'PUT', body: JSON.stringify({ message: 'An idea from the phone', branch: BRANCH, content, ...(sha ? { sha } : {}) }) });
+      if (r.ok) return;
+      if (r.status !== 409 && r.status !== 422) break;
+      // an earlier version is still in the box (or the box was just changed):
+      // put this one in its place
+      const g = await gh(`${path}?ref=${BRANCH}`);
+      sha = g.ok ? (await g.json()).sha : undefined;
+      await new Promise(res => setTimeout(res, 400));
+    }
+    await fail(r);
+  }
+  function send() {
+    if (!ready()) return Promise.reject(new Error('locked'));
+    const run = putting.catch(() => {}).then(async () => {
+      const list = await waiting();
+      if (!list.length) return 0;
       await ensureBranch();
-      const done = sent();
-      let list = (await seeds.all()).filter(s => !done.has(s.id));
-      if (only) list = list.filter(s => only.includes(s.id));
-      let n = 0;
-      for (const s of list) {
-        const body = JSON.stringify({ message: 'An idea from the phone', branch: BRANCH, content: b64(enc.encode(JSON.stringify(await lock(s)))) });
-        const r = await gh(`/repos/${REPO}/contents/${DIR}/${encodeURIComponent(s.id)}.json`, { method: 'PUT', body });
-        if (!r.ok && r.status !== 422) fail(r);          // 422: it is in the box already
-        markSent(s.id); n++;
-      }
-      return n;
-    })();
-    try { return await putting; } finally { putting = null; }
+      for (const s of list) { await put(s); markSent(s); }
+      return list.length;
+    });
+    putting = run;
+    return run;
   }
 
   // ----- the computer: take new ideas out of the box
   let taking = null;
+  const locked = new Set();                          // files this computer cannot open
   async function take() {
     if (!ready()) throw new Error('locked');
     if (taking) return taking;
     taking = (async () => {
       const r = await gh(`/repos/${REPO}/contents/${DIR}?ref=${BRANCH}`);
       if (r.status === 404) return 0;                   // no box yet, or empty
-      if (!r.ok) fail(r);
-      const files = (await r.json()).filter(f => f.type === 'file' && f.name.endsWith('.json'));
-      const have = new Set((await seeds.all()).map(s => s.id));
+      if (!r.ok) await fail(r);
+      const files = (await r.json()).filter(f => f.type === 'file' && f.name.endsWith('.json') && !locked.has(f.sha));
+      const have = new Map((await seeds.all()).map(s => [s.id, rev(s)]));
       let n = 0;
       for (const f of files) {
-        const id = decodeURIComponent(f.name.slice(0, -5));
-        if (!have.has(id)) {
-          const g = await gh(`/repos/${REPO}/contents/${DIR}/${encodeURIComponent(f.name)}?ref=${BRANCH}`);
-          if (!g.ok) continue;
-          const j = await g.json();
-          const raw = j.content;
-          const text = raw ? dec.decode(unb64(raw)) : await (await gh(`/repos/${REPO}/git/blobs/${f.sha}`, { headers: { Accept: 'application/vnd.github.raw+json' } })).text();
-          let s; try { s = await unlockIdea(JSON.parse(text)); } catch { continue; }   // another password: left in the box
-          if (!s?.id || !s.thumb || !s.photo) continue;
-          await seeds.put(s); n++;
-        }
-        // taken: out of the box
-        await gh(`/repos/${REPO}/contents/${DIR}/${encodeURIComponent(f.name)}`, { method: 'DELETE', body: JSON.stringify({ message: 'Idea taken by the computer', sha: f.sha, branch: BRANCH }) });
+        const path = `/repos/${REPO}/contents/${DIR}/${encodeURIComponent(f.name)}`;
+        const g = await gh(`${path}?ref=${BRANCH}`);
+        if (!g.ok) continue;
+        const j = await g.json();
+        const text = j.content ? dec.decode(unb64(j.content)) : await (await gh(`/repos/${REPO}/git/blobs/${j.sha}`, { headers: { Accept: 'application/vnd.github.raw+json' } })).text();
+        let s; try { s = await unlockIdea(JSON.parse(text)); } catch { locked.add(j.sha); continue; }   // another password: left in the box
+        if (!s?.id || !s.thumb || !s.photo) { locked.add(j.sha); continue; }
+        // new, or changed on the phone since it came
+        if (rev(s) > (have.get(s.id) || 0)) { await seeds.put(s); n++; }
+        // taken: out of the box (by its sha, so a newer one put in meanwhile stays)
+        await gh(path, { method: 'DELETE', body: JSON.stringify({ message: 'Idea taken by the computer', sha: j.sha, branch: BRANCH }) });
       }
       return n;
     })();
@@ -140,5 +157,5 @@ export function initLink({ seeds, onIdeas }) {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
   }
 
-  return { ready, unlock, send, take, look, computer, unsent: async () => { const d = sent(); return (await seeds.all()).filter(s => !d.has(s.id)).length; } };
+  return { ready, unlock, send, take, look, computer, unsent: async () => (await waiting()).length };
 }

@@ -5,10 +5,10 @@ import { drawFabric, thumb, columns } from './fabric.js';
 import { drawPolyEditor, polyEditorHit, polyBox, drawPolyFabric, polyFabricHit, polyThumb, cellCentres } from './poly.js';
 import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes, proofread, lengthPlan } from './written.js';
 import * as EX from './export.js?v=3';
-import * as DB from './store.js';
+import * as DB from './store.js?v=2';
 import { initStudio } from './studio.js';
 import { initPhoto } from './photo.js';
-import { initLens } from './lens.js?v=16';
+import { initLens, seeds } from './lens.js?v=17';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -584,7 +584,7 @@ menu.addEventListener('click', e => {
 // ---------------- keyboard ----------------
 const typing = () => { const a = document.activeElement; return a && (a.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(a.tagName)); };
 document.addEventListener('keydown', e => {
-  if (e.key === ' ' && !typing()) { S.space = true; scroll.classList.add('pan'); e.preventDefault(); }
+  if (e.key === ' ' && !typing() && !document.querySelector('dialog[open]')) { S.space = true; scroll.classList.add('pan'); e.preventDefault(); }
   if (typing() || document.querySelector('dialog[open]')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
@@ -1191,8 +1191,9 @@ $('#fixAll').onclick = () => {
 };
 
 // ---------------- saving & library ----------------
-let saveTimer = 0;
+let saveTimer = 0, dirty = false;
 function scheduleSave() {
+  dirty = true; S.p.modified = Date.now();
   $('#saveState').textContent = 'Saving…'; $('#saveState').classList.add('busy');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 700);
@@ -1200,19 +1201,33 @@ function scheduleSave() {
 async function saveNow() {
   clearTimeout(saveTimer);
   const p = S.p;
+  dirty = false;
   try {
     await DB.save({ id: p.id, name: p.name, modified: p.modified, w: p.w, h: p.h, thumb: thumbOf(p, S.look || M.lookGrid(p)), data: M.toJSON(p) });
     localStorage.setItem('lykkja.last', p.id);
     $('#saveState').textContent = 'Saved'; $('#saveState').classList.remove('busy');
   } catch (err) {
+    if (S.p === p) dirty = true;
     $('#saveState').textContent = 'Not saved!';
+    toast('This pattern could not be saved in the browser. Use Export, or File in Patterns, to keep a copy.', 7000);
     console.error(err);
   }
 }
-window.addEventListener('beforeunload', () => { if (saveTimer) saveNow(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+// Leaving: save only what changed here, so a second window with an older copy
+// of the pattern never writes over newer work. Coming back: take the newer copy.
+const leaving = () => { if (dirty) saveNow(); };
+async function comeBack() {
+  const p = S.p; if (!p || dirty) return;
+  const rec = await DB.load(p.id).catch(() => null);
+  if (rec && rec.modified > p.modified && S.p === p && !dirty) { openProject(M.fromJSON(rec.data)); toast('Brought up to date from your other window'); }
+}
+window.addEventListener('beforeunload', leaving);
+window.addEventListener('pagehide', leaving);
+window.addEventListener('focus', comeBack);
+document.addEventListener('visibilitychange', () => { document.hidden ? leaving() : comeBack(); });
 
 function openProject(p) {
+  if (dirty && S.p && S.p !== p) saveNow();      // the last strokes of the one before
   S.p = p; S.sel = null; S.ghost = null; S.row = null; S.hover = null;
   H.undo.length = 0; H.redo.length = 0; syncUndo();
   S.look = M.lookGrid(p); S.issues = M.check(p);
@@ -1245,6 +1260,7 @@ $('#libGrid').addEventListener('click', async e => {
   if (a === 'file') EX.downloadProject(M.fromJSON(rec.data));
   if (a === 'del') {
     if (!confirm(`Delete “${rec.name}” from this browser? Save it as a file first if you might want it again.`)) return;
+    if (id === S.p.id) { dirty = false; clearTimeout(saveTimer); }
     await DB.remove(id);
     if (id === S.p.id) {
       const rest = (await DB.all()).sort((a, b) => b.modified - a.modified);
@@ -1258,7 +1274,8 @@ $('#libOpen').onclick = () => $('#fileOpen').click();
 $('#libBackup').onclick = async () => {
   await saveNow();
   const recs = await DB.all();
-  const blob = new Blob([JSON.stringify(recs.map(r => r.data))], { type: 'application/json' });
+  const ideas = await seeds.all().catch(() => []);
+  const blob = new Blob([JSON.stringify({ kind: 'tinna-backup', v: 1, patterns: recs.map(r => r.data), seeds: ideas })], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `tinna-backup-${new Date().toISOString().slice(0, 10)}.lykkja`;
@@ -1268,22 +1285,34 @@ $('#libBackup').onclick = async () => {
   toast('Backup saved in your Downloads. Keep a copy somewhere safe, such as email or a USB stick.', 6000);
 };
 $('#fileOpen').addEventListener('change', async e => {
-  let opened = null, n = 0;
-  const existing = new Set((await DB.all()).map(r => r.id));
+  let opened = null, n = 0, kept = 0, ideas = 0;
+  await saveNow();
+  const existing = new Map((await DB.all()).map(r => [r.id, r.modified]));
   for (const f of e.target.files) {
     try {
       const o = JSON.parse(await f.text());
-      for (const d of Array.isArray(o) ? o : [o]) {
+      const many = Array.isArray(o) ? o : o.kind === 'tinna-backup' ? o.patterns : null;
+      if (o.kind === 'tinna-backup' || o.kind === 'tinna-seeds') {
+        const have = new Set((await seeds.all()).map(s => s.id));
+        for (const s of o.seeds || []) if (s?.id && s.thumb && s.photo && !have.has(s.id)) { await seeds.put(s); ideas++; }
+        if (!many) continue;
+      }
+      for (const d of many || [o]) {
         const p = M.fromJSON(d);
-        if (!Array.isArray(o) && existing.has(p.id)) { p.id = M.uid(); }
+        // a backup never writes over work that is newer than it
+        if (many && existing.has(p.id) && existing.get(p.id) >= (p.modified || 0)) { kept++; continue; }
+        if (!many && existing.has(p.id)) { p.id = M.uid(); }
         await DB.save({ id: p.id, name: p.name, modified: p.modified || Date.now(), w: p.w, h: p.h, thumb: thumbOf(p, M.lookGrid(p)), data: M.toJSON(p) });
         opened = p; n++;
       }
     } catch (err) { toast(`Could not read ${f.name}`); console.error(err); }
   }
   e.target.value = '';
-  if (n === 1 && opened) { openProject(opened); $('#dlgLibrary').close(); }
-  else if (n) { toast(`${n} patterns added`); renderLibrary(); }
+  if (n === 1 && opened && !kept && !ideas) { openProject(opened); $('#dlgLibrary').close(); return; }
+  if (!n && !kept && !ideas) return;
+  const what = [n && `${n} pattern${n > 1 ? 's' : ''}`, ideas && `${ideas} idea${ideas > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
+  toast(`${what ? what + ' brought back' : 'Nothing was missing'}${kept ? `. ${kept} left as ${kept > 1 ? 'they are' : 'it is'}: yours ${kept > 1 ? 'are' : 'is'} the same or newer` : ''}`, 5000);
+  renderLibrary(); comeBack();
 });
 // drop a .lykkja file anywhere
 document.addEventListener('dragover', e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file')) e.preventDefault(); });
@@ -1408,7 +1437,7 @@ async function shareRecipe() {
   const p = S.p;
   let R = null;
   try { R = await EX.prepareRecipe(p, { title: p.name, fabricURL: poly() ? null : fabricURL() }); }
-  catch { toast('The recipe could not be made ready', 2600); return; }
+  catch (err) { console.error(err); if (gen === SH.gen) $('#dlgShare').close(); toast('The recipe could not be made ready. Try again, or use Copy for Word', 4000); return; }
   if (gen !== SH.gen || S.p !== p || !$('#dlgShare').open) return;
   SH.R = R;
   const url = f => { const u = URL.createObjectURL(f); SH.urls.push(u); return u; };
@@ -1476,7 +1505,7 @@ const lensToast = (t, ms = 2000, act) => {
   // the phone) the studio's
   const el = $('#dlgLens').open ? $('#lnToast') : $('#toast');
   if (el.id === 'toast') { clearTimeout(toastTimer); }
-  el.textContent = t; el.hidden = false;
+  el.textContent = t; el.hidden = false; if (el.id === 'toast') toFront(el);
   if (act) { const b = document.createElement('button'); b.textContent = act.label; b.onclick = () => { el.hidden = true; act.run(); }; el.append(b); }
   clearTimeout(lensToast.t); lensToast.t = setTimeout(() => (el.hidden = true), ms);
   if (el.id === 'toast') toastTimer = lensToast.t;
@@ -1551,8 +1580,10 @@ $$('[data-close]').forEach(b => b.addEventListener('click', e => { e.preventDefa
 $$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 
 let toastTimer = 0;
+// above any open window (a dialog covers everything that is not in the top layer)
+function toFront(el) { try { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); } catch { /* an older browser: under the window, as before */ } }
 function toast(t, ms = 2600) {
-  const el = $('#toast'); el.textContent = t; el.hidden = false;
+  const el = $('#toast'); el.textContent = t; el.hidden = false; toFront(el);
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), ms);
 }
 
