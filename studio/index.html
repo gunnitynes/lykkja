@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="theme-color" content="#fbf8f3">
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=29">
+<link rel="stylesheet" href="css/app.css?v=30">
 </head>
 <body>
 <header class="top">
@@ -344,6 +344,24 @@
   </section>
 </dialog>
 
+<dialog id="dlgShare" class="dlg sh">
+  <header><h2>Share the recipe</h2><button class="close" data-close>×</button></header>
+  <section>
+    <p class="hint sh-lead">Tap a part to leave it out.</p>
+    <div class="sh-parts">
+      <button type="button" class="sh-part on" data-k="chart"><span class="sh-pic"><img id="shChart" alt=""></span><b>Chart</b><i class="sh-tick"></i></button>
+      <button type="button" class="sh-part on" data-k="fabric" id="shFabricB"><span class="sh-pic"><img id="shFabric" alt=""></span><b>Fabric picture</b><i class="sh-tick"></i></button>
+      <button type="button" class="sh-part on sh-rows" data-k="rows"><span class="sh-pic"><pre id="shRows"></pre></span><b>Written rows</b><i class="sh-tick"></i></button>
+    </div>
+    <label class="sh-sign">Signed <input id="shSign" placeholder="Leave empty for no signature" spellcheck="false"></label>
+  </section>
+  <footer class="sh-go">
+    <button id="shShare" class="primary">Share…</button>
+    <div class="sh-more"><button id="shCopy">Copy the rows</button><button id="shSave">Save the pictures</button></div>
+    <p class="hint" id="shNote"></p>
+  </footer>
+</dialog>
+
 <dialog id="dlgPhoto" class="dlg photo">
   <header><h2>Pattern from a photo</h2><button class="close" data-close>×</button></header>
   <input type="file" id="phFile" accept="image/*" hidden>
@@ -537,7 +555,7 @@
       <p>With <b>Look</b> and <b>Fill</b> you paint what the fabric should look like, in A or B — the app puts the X in the row above for you. A <b>New</b> pattern starts as a plain background (choose <i>Plain background</i>), so you just paint your pattern colour on; choose <i>Stripes</i> to start from plain A and B rows instead. Red boxes in the chart are stacked DCs that can't be worked; the <b>Check</b> tab lists them.</p>
       <h3>The Lens &amp; the Sketchbook</h3>
       <p>The round mosaic button in the corner (on the phone) opens the <b>Lens</b>: point the camera at one thing (a fork, a leaf, a key, a teacup) and see it live as crocheted fabric in your two yarns. Try a look (Natural, Nordic, Line, Negative) and a layout (as it is, mirror, kaleidoscope, repeat ×3); swipe sideways on the fabric to change the layout. Press the round button to keep the moment. Tap <b>Circle it</b> and draw a loop round the thing with your finger: only that is kept, and it fills the fabric. <b>Keep</b> puts the idea in the <b>Sketchbook</b>; <b>Make the pattern</b> turns it into a chart. A photo or screenshot of a <b>chart</b> is read square by square instead: X marks and numbers are left out, and its repeat and thick section lines come along (tap <i>Read as a picture</i> to treat it as a picture). In the Sketchbook, tap an idea to change it, or its <b>⋯</b> button to make the pattern straight away, rename it or delete it (a deleted idea can be brought back with <i>Undo</i>). <b>Send to computer</b> asks once for your studio password; after that every idea you keep on the phone goes to the computer by itself, locked with your password on the way, and appears in the Sketchbook there whenever the studio is open (press <b>Get from the phone</b> there the first time). A file still works too.</p>
-      <p><b>Crochet</b> in the Lens reads a piece you have made: lay it flat on a plain table with the rows level and press the round button. Check the grid it found: each dot should sit on a stitch. Hold the photo to see it magnified; drag a ring to move a corner; tap − or + (hold to run) or type the number of stitches and rows; the magnifying-glass button finds the stitches again. Then <b>Read the pattern</b>. A chart far away or small on a page can be read too: in <b>Charts</b>, press the round button or pick the photo. <b>Share the recipe</b> (in Written, and in Export) sends the written rows, the chart and a picture of the fabric by message or email.</p>
+      <p><b>Crochet</b> in the Lens reads a piece you have made: lay it flat on a plain table with the rows level and press the round button. Check the grid it found: each dot should sit on a stitch. Hold the photo to see it magnified; drag a ring to move a corner; tap − or + (hold to run) or type the number of stitches and rows; the magnifying-glass button finds the stitches again. Then <b>Read the pattern</b>. A chart far away or small on a page can be read too: in <b>Charts</b>, press the round button or pick the photo. <b>Share the recipe</b> (in Written, and in Export) shows what will go: the chart, a picture of the fabric and the written rows. Tap one to leave it out, change the signature at the end if you like, then <b>Share…</b> opens the share menu (Messages, Mail, AirDrop). <b>Copy the rows</b> and <b>Save the pictures</b> work everywhere.</p>
       <p><b>Charts</b> (at the top of the Lens) photographs a chart, printed or on a screen. Lay it flat in good light and fit all of it in the frame; the grid it finds is drawn over the picture, and when it has read the same squares three times it takes the picture by itself (or press the round button). The lightning button turns on the phone's light. If it says <i>move back</i> or <i>come closer</i>, the chart goes past the frame or is too small to read.</p>
       <h3>From a photo</h3>
       <p><b>From a photo</b> (or <i>Start from a photo</i> under New) takes or opens a photo and shows eight ideas at once: shapes, detail, outline, simple, mirrored, kaleidoscope and two border repeats. Each is already crochetable. Tap the photo to choose the middle, slide for more or fewer stitches, try the photo's own colours, then <b>Make the pattern</b> — or <b>Fine-tune</b> to paint on it in the picture studio.</p>
@@ -609,6 +627,6 @@
     <p class="gate-note">This computer will remember it.</p>
   </form>
 </div>
-<script type="module" src="js/gate.js?v=21"></script>
+<script type="module" src="js/gate.js?v=22"></script>
 </body>
 </html>

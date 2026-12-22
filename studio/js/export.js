@@ -292,20 +292,39 @@ export function printPattern(p, o) {
 // Share the recipe from the phone (or the computer's share menu): the written
 // rows as text, the chart and the fabric as pictures. Without a share sheet,
 // the text is copied and the chart picture saved.
-export async function shareRecipe(p, { title, fabricURL } = {}) {
-  const name = title || p.name;
-  const rows = writtenRows(p).map(w => w.text + (w.note ? '\n' + w.note : '')).join('\n');
-  const text = `${name}\n\n${summary(p).join('\n')}\n\n${rows}\n`;
+// The recipe, made ready before she presses Share (a phone only opens its
+// share menu straight after the tap, so the pictures are made first).
+export async function prepareRecipe(p, { title, fabricURL } = {}) {
+  const name = title || p.name || 'Pattern';
+  const rows = writtenRows(p).map(w => w.text + (w.note ? '\n' + w.note : ''));
   const { svg, W, H } = chartSVG(p, { colored: true, cell: 22, title: name.toUpperCase() });
-  const files = [new File([await svgToPNG(svg, W, H, 2)], `${safeName(name)}_chart.png`, { type: 'image/png' })];
-  if (fabricURL) { try { files.push(new File([await (await fetch(fabricURL)).blob()], `${safeName(name)}_fabric.png`, { type: 'image/png' })); } catch { /* the chart alone */ } }
-  for (const data of [{ title: name, text, files }, { title: name, files }, { title: name, text }]) {
-    if (!navigator.canShare?.(data)) continue;
-    try { await navigator.share(data); return 'shared'; }
-    catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
+  const chart = new File([await svgToPNG(svg, W, H, 2)], `${safeName(name)}_chart.png`, { type: 'image/png' });
+  let fabric = null;
+  // the fabric as a photo-sized JPEG: light enough for a text message
+  if (fabricURL) {
+    try {
+      const img = new Image(); img.src = fabricURL; await img.decode();
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+      const b = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.88));
+      if (b) fabric = new File([b], `${safeName(name)}_fabric.jpg`, { type: 'image/jpeg' });
+    } catch { fabric = null; }
   }
-  let copied = false;
-  try { await navigator.clipboard.writeText(text); copied = true; } catch { /* no clipboard */ }
-  download(files[0].name, files[0]);
-  return copied ? 'copied' : 'saved';
+  return { name, head: summary(p), rows, chart, fabric };
 }
+// what goes: { rows, chart, fabric } true/false, sign = a line at the end
+export function recipeText(R, { sign = '' } = {}) {
+  return `${R.name}\n\n${R.head.join('\n')}\n\n${R.rows.join('\n')}\n` + (sign.trim() ? `\n${sign.trim()}\n` : '');
+}
+export function recipeData(R, pick, sign) {
+  const files = [pick.chart && R.chart, pick.fabric && R.fabric].filter(Boolean);
+  const text = pick.rows ? recipeText(R, { sign }) : (sign.trim() ? `${R.name}\n${sign.trim()}` : R.name);
+  const tries = [];
+  if (files.length) tries.push({ title: R.name, text, files });
+  if (files.length && !pick.rows) tries.push({ title: R.name, files });
+  if (!files.length || pick.rows) tries.push({ title: R.name, text });
+  return tries.find(d => navigator.canShare?.(d)) || null;
+}
+export const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }); } catch { return false; } };
+export function saveFile(f) { download(f.name, f); }

@@ -772,3 +772,28 @@ a.ghost:hover { background: rgba(0,0,0,.05); }
 #toast button { color: #6fe0d8; }
 .ln-linkbox.busy { opacity: .7; pointer-events: none; }
 .ln-linkbox.shake { animation: shake .35s; }
+
+/* share the recipe: what will go, tap to leave a part out */
+.sh .sh-lead { margin: 0 0 10px; }
+.sh-parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sh-part { position: relative; display: flex; flex-direction: column; gap: 6px; align-items: stretch; padding: 6px 6px 8px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); text-align: center; cursor: pointer; transition: opacity .15s, border-color .15s; }
+.sh-part[hidden] { display: none; }
+.sh-part b { font-weight: 500; font-size: 13px; }
+.sh-pic { display: block; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--paper); }
+.sh-pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sh-pic img:not([src]) { visibility: hidden; }
+.sh-pic pre { margin: 0; padding: 6px; height: 100%; box-sizing: border-box; font: 9.5px/1.35 var(--mono); white-space: pre-wrap; text-align: left; overflow: hidden; color: var(--ink2); }
+.sh-tick { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--paper); }
+.sh-tick::after { content: ''; position: absolute; left: 7px; top: 4px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.sh-part.on { border-color: var(--accent); }
+.sh-part:not(.on) { opacity: .45; }
+.sh-part:not(.on) .sh-tick { background: #fff; box-shadow: 0 0 0 2px var(--line); }
+.sh-part:not(.on) .sh-tick::after { display: none; }
+.sh-sign { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; font-size: 13px; color: var(--ink2); }
+.sh-sign input { width: 100%; box-sizing: border-box; }
+.sh-go { display: flex; flex-direction: column; gap: 8px; padding: 12px 20px 18px; }
+.sh-go > button { width: 100%; padding: 13px; font-size: 16px; }
+.sh-more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sh-more button { padding: 10px 6px; }
+.sh-go .hint { margin: 0; text-align: center; }
+@media (max-width: 420px) { .sh-parts { gap: 8px; } .sh-part b { font-size: 12px; } }

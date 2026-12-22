@@ -4,7 +4,7 @@ import { drawEditor, hit, geometry } from './chart.js';
 import { drawFabric, thumb, columns } from './fabric.js';
 import { drawPolyEditor, polyEditorHit, polyBox, drawPolyFabric, polyFabricHit, polyThumb, cellCentres } from './poly.js';
 import { writtenRows, summary, WORDING_PRESETS, rowHTML, fmtSizes, proofread, lengthPlan } from './written.js';
-import * as EX from './export.js?v=2';
+import * as EX from './export.js?v=3';
 import * as DB from './store.js';
 import { initStudio } from './studio.js';
 import { initPhoto } from './photo.js';
@@ -1377,12 +1377,71 @@ $('#xFabricPNG').onclick = () => {
   const a = document.createElement('a'); a.href = fabricURL(); a.download = `${EX.safeName(S.p.name)}_fabric.png`; a.click();
 };
 $('#xCopy').onclick = async () => { await EX.copyRich(S.p); toast('Copied — paste it into Word'); };
-async function shareRecipe() {
-  toast('Getting the recipe ready…', 1500);
-  const how = await EX.shareRecipe(S.p, { title: S.p.name, fabricURL: poly() ? null : fabricURL() });
-  if (how === 'copied') toast('The recipe is copied (paste it in a message or email), and the chart picture is saved', 4200);
-  else if (how === 'saved') toast('The chart picture is saved', 2600);
+// Share the recipe: a little sheet that makes the pictures first, shows
+// what will go, and sends it with one tap
+const SH = { R: null, urls: [], pick: { chart: true, fabric: true, rows: true } };
+const SIGN = 'lykkja.share.sign';
+const shSign = () => { const v = localStorage.getItem(SIGN); return v == null ? 'Pattern by Tinna Thorudottir Thorvaldar · tinna.art' : v; };
+function shFree() { SH.urls.forEach(u => URL.revokeObjectURL(u)); SH.urls = []; }
+function shPaint() {
+  const R = SH.R, n = ['chart', 'fabric', 'rows'].filter(k => SH.pick[k] && (k !== 'fabric' || R?.fabric)).length;
+  $$('#dlgShare .sh-part').forEach(b => b.classList.toggle('on', !!SH.pick[b.dataset.k]));
+  $('#shFabricB').hidden = !!R && !R.fabric;
+  $('#shShare').disabled = !R || !n;
+  $('#shShare').textContent = !R ? 'Getting it ready…' : 'Share…';
+  $('#shCopy').disabled = !R; $('#shSave').disabled = !R || !(SH.pick.chart || (SH.pick.fabric && R.fabric));
 }
+async function shareRecipe() {
+  const gen = SH.gen = (SH.gen || 0) + 1;
+  shFree(); SH.R = null;
+  SH.pick = { chart: true, fabric: !poly(), rows: true };
+  $('#shChart').removeAttribute('src'); $('#shFabric').removeAttribute('src'); $('#shRows').textContent = '';
+  $('#shSign').value = shSign();
+  const share = EX.canShareFiles() || !!navigator.share;
+  $('#shShare').hidden = !share;
+  $('#shCopy').classList.toggle('primary', !share);
+  $('#shNote').textContent = share ? 'Opens the share menu: Messages, Mail, AirDrop…'
+    : 'This browser can’t share straight to an app: copy the rows into a message or email, and save the pictures to attach.';
+  shPaint();
+  if ($('#dlgExport').open) $('#dlgExport').close();
+  $('#dlgShare').showModal();
+  const p = S.p;
+  let R = null;
+  try { R = await EX.prepareRecipe(p, { title: p.name, fabricURL: poly() ? null : fabricURL() }); }
+  catch { toast('The recipe could not be made ready', 2600); return; }
+  if (gen !== SH.gen || S.p !== p || !$('#dlgShare').open) return;
+  SH.R = R;
+  const url = f => { const u = URL.createObjectURL(f); SH.urls.push(u); return u; };
+  $('#shChart').src = url(R.chart);
+  if (R.fabric) $('#shFabric').src = url(R.fabric);
+  $('#shRows').textContent = R.rows.slice(0, 4).join('\n') + (R.rows.length > 4 ? `\n… ${R.rows.length} rows in all` : '');
+  shPaint();
+}
+$$('#dlgShare .sh-part').forEach(b => b.onclick = () => { SH.pick[b.dataset.k] = !SH.pick[b.dataset.k]; shPaint(); });
+$('#shSign').onchange = () => localStorage.setItem(SIGN, $('#shSign').value.trim());
+$('#shShare').onclick = async () => {
+  const R = SH.R; if (!R) return;
+  localStorage.setItem(SIGN, $('#shSign').value.trim());
+  const data = EX.recipeData(R, SH.pick, $('#shSign').value);
+  if (!data) { toast('This browser can’t share that: use Copy and Save instead', 3200); return; }
+  try {
+    await navigator.share(data);   // straight from the tap: nothing to wait for
+    $('#dlgShare').close(); toast('Shared');
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('Sharing didn’t work here: use Copy and Save instead', 3200);
+  }
+};
+$('#shCopy').onclick = async () => {
+  const R = SH.R; if (!R) return;
+  try { await navigator.clipboard.writeText(EX.recipeText(R, { sign: $('#shSign').value })); toast('Copied: paste it into a message or email'); }
+  catch { toast('Copying isn’t allowed here', 2600); }
+};
+$('#shSave').onclick = () => {
+  const R = SH.R; if (!R) return;
+  const fs = [SH.pick.chart && R.chart, SH.pick.fabric && R.fabric].filter(Boolean);
+  fs.forEach((f, i) => setTimeout(() => EX.saveFile(f), i * 400));
+  toast(fs.length > 1 ? 'The two pictures are saved' : 'The picture is saved');
+};
 $('#xShare').onclick = shareRecipe;
 $('#wShare').onclick = shareRecipe;
 $('#xTxt').onclick = () => EX.downloadText(S.p);
