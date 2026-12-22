@@ -88,7 +88,7 @@ async function start() {
     el.value = data[el.dataset.f] || '';
     el.addEventListener('input', () => { data[el.dataset.f] = el.value; changed(); });
   });
-  drawPicks(); drawPatterns();
+  drawPicks(); drawSingles(); drawPatterns();
 }
 
 function changed() { dirty = true; $('#save').disabled = false; }
@@ -106,6 +106,19 @@ function drawPicks() {
     const picks = [0, 1, 2].map(i => $(`#picks select[data-i="${i}"]`).value);
     data.heroPicks = picks; changed(); drawPicks();
   });
+}
+
+// The wide photo above the videos and the one beside About. The same first choices as in site.js.
+function drawSingles() {
+  const shape = p => p.big ? p.big[1] / p.big[2] : 0;
+  const all = patterns.filter(p => p.big).sort((a, b) => a.title.localeCompare(b.title, 'is'));
+  $('#singles').innerHTML = [['widePick', 'terrazzo-afghan', 'Wide photo', p => shape(p) > 1.3], ['aboutPick', 'islands-cal', 'Photo beside About', p => shape(p) < 1.1]].map(([k, first, label, fits]) => {
+    const list = all.filter(fits), cur = list.find(p => p.slug === (data[k] || first)) || list[0];
+    if (!cur) return '';
+    return `<div class="pick"><img src="${esc(cur.img)}" alt="">
+      <select data-k="${k}" aria-label="${label}">${list.map(p => `<option value="${esc(p.slug)}"${p === cur ? ' selected' : ''}>${esc(p.title)}</option>`).join('')}</select></div>`;
+  }).join('');
+  $('#singles').querySelectorAll('select').forEach(s => s.onchange = () => { data[s.dataset.k] = s.value; changed(); drawSingles(); });
 }
 
 // Her own order, saved as data.order. Without one: newest first, as on the website.

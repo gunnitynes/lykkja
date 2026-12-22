@@ -24,6 +24,10 @@
   const year = p => p.year || +(p.created || '').slice(0, 4) || 0;
   const note = p => [label(p), year(p) || ''].filter(Boolean).join(', ');
 
+  // a photo's own shape, width / height (kept within reason)
+  const ratio = p => p.big ? +Math.max(.62, Math.min(1.9, p.big[1] / p.big[2])).toFixed(3) : .8;
+  const cap = p => `<span class="cap"><span class="t">${esc(p.title)}</span><span>${esc(note(p))}</span></span>`;
+
   const fresh = u => fetch(`${u}?t=${Date.now() / 6e4 | 0}`).then(r => r.json());
   // photos fade in when they have arrived
   const loaded = box => box.querySelectorAll('img').forEach(i => {
@@ -49,12 +53,12 @@
     for (const p of patterns) { if (pick.length >= 3) break; if (!pick.includes(p)) pick.push(p); }
     // the light photo first, the full-size one over it when it arrives
     const phone = matchMedia('(max-width: 640px)').matches;
+    $('#heroPhotos').style.setProperty('--sum', pick.reduce((n, p) => n + ratio(p), 0).toFixed(3));
     pick.forEach((p, i) => {
       const at = $('#heroPhotos').children[i];
       if (at.dataset.img === p.img) return; // already there
-      at.outerHTML = `<a href="${RAV}${esc(p.slug)}" data-img="${esc(p.img)}" target="_blank" rel="noopener">
-      <span class="ph"><img class="low" src="${esc(p.img)}" alt="${esc(p.title)}">${p.big && (!i || !phone) ? `<img src="${esc(p.big[0])}" alt="">` : ''}</span>
-      <span class="cap"><span class="t">${esc(p.title)}</span><span>${esc(note(p))}</span></span></a>`;
+      at.outerHTML = `<a style="--r:${ratio(p)}" href="${RAV}${esc(p.slug)}" data-img="${esc(p.img)}" target="_blank" rel="noopener">
+      <span class="ph"><img class="low" src="${esc(p.img)}" alt="${esc(p.title)}">${p.big && (!i || !phone) ? `<img src="${esc(p.big[0])}" alt="">` : ''}</span>${cap(p)}</a>`;
     });
     loaded($('#heroPhotos'));
 
@@ -66,6 +70,18 @@
       renderGrid();
     });
     renderGrid();
+    for (const m of [small, middle]) m.addEventListener('change', renderGrid);
+
+    // the wide photo above the videos, and the one beside About (chosen in the website editor)
+    const single = (box, slug, fits) => {
+      const p = patterns.find(p => p.slug === slug && p.big) || patterns.find(p => p.big && fits(ratio(p)));
+      if (!p) return;
+      box.href = RAV + p.slug; box.style.setProperty('--r', ratio(p));
+      box.innerHTML = `<span class="ph"><img src="${esc(p.big[0])}" alt="${esc(p.title)}" loading="lazy" decoding="async"></span>${cap(p)}`;
+      box.hidden = false; loaded(box);
+    };
+    single($('#widePic'), t.widePick || 'terrazzo-afghan', r => r > 1.5);
+    single($('#aboutPic'), t.aboutPick || 'islands-cal', r => r < .85);
 
     // the newest crochet-along or pattern video large, the others beside it
     const when = v => new Date(v.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -75,12 +91,39 @@
       <div><span class="t">${esc(v.title)}</span><span class="d">${when(v)}</span></div></a>`;
     $('#vids').innerHTML = vid(main, 'main') + `<div class="more-vids">${d.videos.filter(v => v !== main).slice(0, 4).map(v => vid(v, '')).join('')}</div>`;
     const big = $('.vid.main img');
-    const small = () => { big.src = big.src.replace('maxresdefault', 'hqdefault'); };
-    big.addEventListener('error', small, { once: true });
+    const plainer = () => { big.src = big.src.replace('maxresdefault', 'hqdefault'); };
+    big.addEventListener('error', plainer, { once: true });
   });
 
-  // wide photos are cropped hard to fit, so they need the full-size file on a large screen
-  const wide = p => p.big && p.big[1] > p.big[2] * 1.1;
+  // ----- the catalogue: rows of photos in their own shapes, like a photo book.
+  // Each number is how wide a row is for its height, so a small one is a row of
+  // few, large photos. The same list always gives the same rows.
+  const BOOK = { phone: [1.5, .75, 1.5, 1.5], tablet: [2.2, 3, 1.6, 2.6], desk: [2.9, 3.9, 2.3, 3.4] };
+  const small = matchMedia('(max-width: 640px)'), middle = matchMedia('(max-width: 1000px)');
+  function rowsOf(list) {
+    const plan = small.matches ? BOOK.phone : middle.matches ? BOOK.tablet : BOOK.desk, rows = [];
+    let row = [], sum = 0;
+    const next = () => { rows.push({ row, sum }); row = []; sum = 0; };
+    for (const p of list) {
+      const r = ratio(p), want = plan[rows.length % plan.length];
+      if (row.length && Math.abs(sum - want) <= Math.abs(sum + r - want)) next();
+      row.push(p); sum += r;
+    }
+    if (row.length) rows.push({ row, sum, rest: Math.max(0, plan[rows.length % plan.length] - sum) });
+    // the last ones keep the size of the others instead of filling the row
+    const last = rows[rows.length - 1];
+    if (last && last.rest < .3) last.rest = 0;
+    return rows;
+  }
+  // the light photo is enough for most; the large rows get the full-size one
+  const photo = (p, across) => {
+    const dpr = Math.min(devicePixelRatio || 1, 2), have = 640 * Math.min(1, ratio(p));
+    return p.big && across * innerWidth * dpr > have * (dpr > 1 ? 1.9 : 1.15) ? p.big[0] : p.img;
+  };
+  const card = (p, sum) => `<a class="card" style="--r:${ratio(p)}" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
+      <span class="ph"><img src="${esc(photo(p, ratio(p) / sum))}" alt="${esc(p.title)}" loading="lazy" decoding="async"></span>
+      <span class="t">${esc(p.title)}</span><span class="k">${esc(note(p))}</span></a>`;
+  let shown = 0;
   function renderGrid() {
     const q = $('#q').value.trim().toLowerCase(), sort = $('#sort').value;
     let list = patterns.filter(p => isKind(p, kind) && (!q || p.title.toLowerCase().includes(q)));
@@ -89,10 +132,13 @@
     if (sort === 'new') list.sort(newest);
     // new patterns she has not placed yet come first
     if (sort === 'her') list.sort((a, b) => (her.get(a.slug) ?? -1) - (her.get(b.slug) ?? -1) || newest(a, b));
+    let rows = rowsOf(list);
     const short = !open && !q && list.length > STEP + 4;
-    $('#grid').innerHTML = (short ? list.slice(0, STEP) : list).map(p => `<a class="card" href="${RAV}${esc(p.slug)}" target="_blank" rel="noopener">
-      <span class="ph"><picture>${wide(p) ? `<source media="(min-width: 641px)" srcset="${esc(p.big[0])}">` : ''}<img src="${esc(p.img)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></picture></span>
-      <span class="t">${esc(p.title)}</span><span class="k">${esc(note(p))}</span></a>`).join('');
+    if (short) { // whole rows only, until there are at least STEP
+      let n = 0; rows = rows.filter(({ row }) => { const on = n < STEP; n += row.length; return on; });
+      shown = rows.reduce((k, { row }) => k + row.length, 0);
+    }
+    $('#grid').innerHTML = rows.map(({ row, sum, rest }) => `<div class="row">${row.map(p => card(p, sum + (rest || 0))).join('')}${rest ? `<i style="--r:${rest.toFixed(3)}"></i>` : ''}</div>`).join('');
     loaded($('#grid'));
     $('#none').hidden = list.length > 0;
     $('#all').hidden = !short;
@@ -102,7 +148,7 @@
   $('#sort').addEventListener('change', renderGrid);
   $('#all').onclick = () => {
     open = true; renderGrid();
-    $('#grid').children[STEP]?.focus({ preventScroll: true });
+    document.querySelectorAll('#grid .card')[shown]?.focus({ preventScroll: true });
   };
 
   // her name moves into the bar once the large one has scrolled away
